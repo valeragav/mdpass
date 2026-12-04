@@ -257,6 +257,24 @@
     generatorRow = null;
   }
 
+  // Высота следует за текстом; размер шрифта остаётся обычным.
+  function resizeGenerated(node: HTMLTextAreaElement, _value: string) {
+    function resize() {
+      if (!node.isConnected || !node.clientWidth) return;
+      node.style.height = "auto";
+      node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
+    }
+    let width = 0;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width === width) return;
+      width = entry.contentRect.width;
+      resize();
+    });
+    observer.observe(node);
+    void document.fonts.ready.then(resize);
+    return { update: () => { void tick().then(resize); }, destroy: () => observer.disconnect() };
+  }
+
   // ---- Порядок полей ------------------------------------------------------
   // Поле перетаскивается за ручку слева или переносится Alt+↑ / Alt+↓. Порядок полей
   // в файле — тот же, что здесь.
@@ -623,13 +641,15 @@
   {/snippet}
 </ConfirmDialog>
 
-<ConfirmDialog open={generatorRow !== null} title={tr("Генератор пароля")} oncancel={() => { generatorRow = null; generated = ""; }}>
+<ConfirmDialog formLayout open={generatorRow !== null} title={tr("Генератор пароля")} oncancel={() => { generatorRow = null; generated = ""; }}>
   <div class="generator">
     <label>{tr("Длина")} <input type="number" min="8" max="128" bind:value={generatorLength} oninput={() => (generated = "")} /></label>
     {#each ["lowercase", "uppercase", "digits", "symbols"] as kind}
       <label><input type="checkbox" bind:checked={generatorOptions[kind as keyof typeof generatorOptions]} onchange={() => (generated = "")} />{tr(({ lowercase: "Строчные", uppercase: "Прописные", digits: "Цифры", symbols: "Символы" } as const)[kind as keyof typeof generatorOptions])}</label>
     {/each}
-    {#if generated}<input type="password" readonly value={generated} aria-label={tr("Новый пароль")} />{/if}
+    {#if generated}
+      <textarea class="generated-password mono" use:resizeGenerated={generated} readonly rows="1" value={generated} aria-label={tr("Новый пароль")} autocomplete="off" spellcheck="false"></textarea>
+    {/if}
     {#if generatorError}<p role="alert">{generatorError}</p>{/if}
   </div>
   {#snippet actions()}
@@ -677,10 +697,26 @@
 {/if}
 
 <style>
-  .generator { display: grid; gap: 12px; margin-top: 16px; }
+  .generator { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; }
   .generator label { display: flex; align-items: center; gap: 10px; }
   .generator input[type="number"] { width: 72px; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius); }
-  .generator input[type="password"] { width: 100%; padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+  .generated-password {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--bg-chrome);
+    color: var(--text);
+    font-size: 15px;
+    line-height: 24px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    overflow: hidden;
+    resize: none;
+    user-select: text;
+  }
   .generator p { color: var(--danger); }
   .screen {
     height: 100%;

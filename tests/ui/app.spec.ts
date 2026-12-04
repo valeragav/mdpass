@@ -35,6 +35,49 @@ test("выход с правками позволяет остаться или 
   await expect(page.getByRole("heading", { name: "Новая запись" })).toHaveCount(0);
 });
 
+test("в генераторе можно посмотреть пароль перед применением", async ({ page }) => {
+  await unlock(page);
+  await page.getByRole("button", { name: "Новая запись" }).click();
+  const field = page.getByLabel("Значение поля password");
+  await field.fill("draft");
+  await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
+  const dialog = page.getByRole("dialog", { name: "Генератор пароля" });
+  await dialog.getByRole("button", { name: "Сгенерировать", exact: true }).click();
+  const preview = dialog.getByLabel("Новый пароль");
+  await expect(preview).toHaveAttribute("readonly", "");
+  const generated = await preview.inputValue();
+  expect(generated).toHaveLength(20);
+  await expect(field).toHaveValue("draft");
+  await expect(dialog.getByRole("button", { name: "Показать пароль" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Использовать" }).click();
+  await expect(field).toHaveValue(generated);
+});
+
+for (const width of [1280, 390]) {
+  test(`генератор переносит длинный пароль по символам без скролла при ширине ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    await page.getByLabel("Мастер-пароль").fill("password1");
+    await page.getByRole("button", { name: "Разблокировать" }).click();
+    await page.getByRole("button", { name: "Новая запись" }).click();
+    await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
+    const dialog = page.getByRole("dialog", { name: "Генератор пароля" });
+    await dialog.getByLabel("Длина").fill("128");
+    await dialog.getByRole("button", { name: "Сгенерировать", exact: true }).click();
+    const preview = dialog.getByLabel("Новый пароль");
+    await expect(preview).toBeVisible();
+    const fits = await preview.evaluate((el) => ({
+      wrapsByCharacter: getComputedStyle(el).wordBreak === "break-all",
+      fontSize: getComputedStyle(el).fontSize,
+      fits: el.scrollWidth <= el.clientWidth,
+      vertical: el.scrollHeight <= el.clientHeight,
+      fullWidth: el.getBoundingClientRect().width >= el.closest("dialog")!.getBoundingClientRect().width * 0.65,
+    }));
+    expect(fits).toEqual({ wrapsByCharacter: true, fontSize: "15px", fits: true, vertical: true, fullWidth: true });
+    await expect(preview).toHaveValue(/^.{128}$/);
+  });
+}
+
 test("генератор применяет выбранные наборы только по кнопке Использовать", async ({ page }) => {
   await unlock(page);
   await page.getByRole("button", { name: "Новая запись" }).click();

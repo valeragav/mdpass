@@ -11,11 +11,13 @@
     oncancel: () => void;
     /// Окно пошире: для таблиц.
     wide?: boolean;
+    /// Поля под заголовком занимают всю ширину окна, без отступа под иконку.
+    formLayout?: boolean;
     children: Snippet;
     actions: Snippet;
   }
 
-  let { open, title, icon = "warning", tone = "accent", oncancel, wide = false, children, actions }: Props = $props();
+  let { open, title, icon = "warning", tone = "accent", oncancel, wide = false, formLayout = false, children, actions }: Props = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
   // У каждого диалога свой id заголовка: на экране их бывает несколько сразу.
@@ -44,7 +46,7 @@
   }}
   onclick={onBackdrop}
 >
-  <div class="box" class:wide>
+  <div class="box" class:wide class:form-layout={formLayout}>
     <div class="head">
       <Icon name={icon} size={22} color={tone === "danger" ? "var(--danger)" : "var(--accent)"} />
       <div class="text">
@@ -73,6 +75,29 @@
     width: 640px;
   }
 
+  .box.form-layout {
+    width: 520px;
+  }
+
+  .form-layout .head {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 12px 10px;
+  }
+
+  .form-layout .text {
+    display: contents;
+  }
+
+  .form-layout .body {
+    grid-column: 1 / -1;
+  }
+
+  .form-layout .head :global(svg) {
+    margin-top: 0;
+  }
+
   .box {
     width: 480px;
     max-width: 100%;
@@ -97,6 +122,7 @@
   }
 
   .text {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 6px;
