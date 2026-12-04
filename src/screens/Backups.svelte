@@ -76,12 +76,22 @@
 
   /// Показанные прежние значения секретов: ключ `${номер изменения}:${ключ поля}`.
   let revealed = $state<Record<string, string>>({});
+  const revealTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const revealRequests = new Map<string, number>();
+  let revealEpoch = 0;
+  function hideOld() {
+    revealEpoch++;
+    for (const timer of revealTimers.values()) clearTimeout(timer);
+    revealTimers.clear();
+    revealRequests.clear();
+    revealed = {};
+  }
 
   let previewToken = 0;
   async function select(id: string) {
     selectedId = id;
     error = null;
-    revealed = {};
+    hideOld();
     if (damaged) return;
     // Расшифровка занимает около секунды: устаревший ответ не должен перебить новый.
     const token = ++previewToken;
@@ -127,21 +137,30 @@
   async function toggleOld(i: number, change: BackupChange, field: FieldChange) {
     const key = `${i}:${field.key}`;
     if (key in revealed) {
+      clearTimeout(revealTimers.get(key));
+      revealTimers.delete(key);
+      revealRequests.set(key, (revealRequests.get(key) ?? 0) + 1);
       delete revealed[key];
       return;
     }
     // Пока копия расшифровывалась, могли выбрать другую: её ответ сюда не пишем.
     const token = previewToken;
+    const epoch = revealEpoch;
+    const request = (revealRequests.get(key) ?? 0) + 1;
+    revealRequests.set(key, request);
     try {
       const value = await api.revealBackupField(selected!.id, change.path, change.title, field.key);
-      if (token === previewToken) revealed[key] = value;
+      if (token === previewToken && epoch === revealEpoch && revealRequests.get(key) === request) {
+        revealed[key] = value;
+        revealTimers.set(key, setTimeout(() => { delete revealed[key]; revealTimers.delete(key); revealRequests.set(key, request + 1); }, app.settings.revealSeconds * 1000));
+      }
     } catch (err) {
       if (token === previewToken) error = errorText(err);
     }
   }
 
   onDestroy(() => {
-    revealed = {};
+    hideOld();
     if (!damaged) api.closeBackup().catch(() => {});
   });
 
@@ -213,6 +232,8 @@
       (damaged || (preview !== null && preview.length > 0 && !previewing)),
   );
 </script>
+<svelte:window onblur={hideOld} />
+<svelte:document onvisibilitychange={() => { if (document.hidden) hideOld(); }} />
 
 <div class="screen">
   <header>

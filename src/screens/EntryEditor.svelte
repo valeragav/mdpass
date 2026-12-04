@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { onDestroy, tick, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
+  import { isTauri } from "@tauri-apps/api/core";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { IS_MOBILE } from "../lib/platform";
   import { api, errorText, type EntryView, type FieldInput } from "../lib/api";
   import { isSecretName, parsePath, parseTags } from "../lib/entryText";
   import { app, go } from "../lib/nav.svelte";
@@ -90,6 +93,26 @@
   let error = $state<string | null>(null);
   let askLeave = $state(false);
   let askDelete = $state(false);
+  let closeAfterLeave = false;
+  onMount(() => {
+    if (!isTauri() || IS_MOBILE) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    getCurrentWindow().onCloseRequested((event) => {
+      if (dirty) { event.preventDefault(); closeAfterLeave = true; askLeave = true; }
+    }).then((stop) => { if (disposed) stop(); else unlisten = stop; });
+    return () => { disposed = true; unlisten?.(); };
+  });
+  let pendingTemplate = $state<string | null>(null);
+  let generatorRow = $state<Row | null>(null);
+  let generated = $state("");
+  let generatorLength = $state(20);
+  let generatorOptions = $state({ lowercase: true, uppercase: true, digits: true, symbols: true });
+  let generatorError = $state<string | null>(null);
+  let generateEpoch = 0;
+  const revealTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const revealRequests = new Map<number, number>();
+  let revealEpoch = 0;
 
   const snapshot = () =>
     JSON.stringify({
@@ -132,6 +155,15 @@
   }
 
   function pickTemplate(id: string) {
+    if (id === template) return;
+    if (rows.some((r) => r.value !== "" || (r.key !== "" && !TEMPLATES.find((t) => t.id === template)?.fields.some(([key]) => key === r.key)))) {
+      pendingTemplate = id;
+      return;
+    }
+    applyTemplate(id);
+  }
+
+  function applyTemplate(id: string) {
     const t = TEMPLATES.find((x) => x.id === id)!;
     template = id;
     rows = t.fields.map(([key, secret]) => row(key, "", secret));
@@ -144,14 +176,21 @@
   }
 
   function setValue(r: Row, value: string) {
+    revealRequests.set(r.uid, (revealRequests.get(r.uid) ?? 0) + 1);
     r.value = value;
     r.keepFrom = null;
   }
 
   async function toggleShown(r: Row) {
+    if (r.shown) { hideRow(r); return; }
+    const epoch = revealEpoch;
+    const request = (revealRequests.get(r.uid) ?? 0) + 1;
+    revealRequests.set(r.uid, request);
     if (!r.shown && r.keepFrom !== null && entry) {
       try {
-        r.value = await api.revealField(entry.id, r.keepFrom);
+        const value = await api.revealField(entry.id, r.keepFrom);
+        if (epoch !== revealEpoch || revealRequests.get(r.uid) !== request || !rows.includes(r)) return;
+        r.value = value;
         r.revealedFrom = r.keepFrom;
         r.revealedValue = r.value;
         r.keepFrom = null;
@@ -160,13 +199,62 @@
         return;
       }
     }
-    r.shown = !r.shown;
+    r.shown = true;
+    scheduleHide(r);
   }
 
-  async function generate(r: Row) {
-    r.value = await api.generatePassword();
-    r.keepFrom = null;
-    r.shown = true;
+  function hideRow(r: Row) {
+    clearTimeout(revealTimers.get(r.uid));
+    revealTimers.delete(r.uid);
+    revealRequests.set(r.uid, (revealRequests.get(r.uid) ?? 0) + 1);
+    r.shown = false;
+    if (r.revealedFrom !== null && r.value === r.revealedValue) {
+      r.value = "";
+      r.keepFrom = r.revealedFrom;
+      r.revealedFrom = null;
+      r.revealedValue = null;
+    }
+  }
+
+  function scheduleHide(r: Row) {
+    clearTimeout(revealTimers.get(r.uid));
+    revealTimers.set(r.uid, setTimeout(() => hideRow(r), app.settings.revealSeconds * 1000));
+  }
+
+  function hideAll() {
+    revealEpoch++;
+    for (const r of rows) if (r.shown) hideRow(r);
+  }
+
+  function openGenerator(r: Row) {
+    generateEpoch++;
+    generatorRow = r;
+    generated = "";
+    generatorError = null;
+  }
+
+  async function generate() {
+    generatorError = null;
+    const epoch = ++generateEpoch;
+    const row = generatorRow;
+    const length = generatorLength;
+    const options = { ...generatorOptions };
+    try {
+      const value = await api.generatePassword(length, options);
+      if (epoch === generateEpoch && row === generatorRow && length === generatorLength && JSON.stringify(options) === JSON.stringify(generatorOptions)) generated = value;
+    } catch (err) {
+      if (epoch === generateEpoch && row === generatorRow) { generated = ""; generatorError = errorText(err); }
+    }
+  }
+
+  function useGenerated() {
+    if (!generatorRow || !generated || !rows.includes(generatorRow)) return;
+    hideRow(generatorRow);
+    setValue(generatorRow, generated);
+    generatorRow.revealedFrom = null;
+    generatorRow.revealedValue = null;
+    generated = "";
+    generatorRow = null;
   }
 
   // ---- Порядок полей ------------------------------------------------------
@@ -216,7 +304,7 @@
     draggingUid = null;
   }
 
-  onDestroy(stopDrag);
+  onDestroy(() => { stopDrag(); hideAll(); for (const timer of revealTimers.values()) clearTimeout(timer); });
 
   // Пока запись правят, синхронизация не меняет записи: номер записи остаётся верным,
   // а правка не наложится на версию из облака посреди ввода.
@@ -255,6 +343,7 @@
       await loadEntries();
       showToast(entry ? tr("Изменения сохранены") : tr("Запись добавлена"));
       go("main");
+      if (closeAfterLeave) { await tick(); await getCurrentWindow().close(); }
       return true;
     } catch (err) {
       error = errorText(err);
@@ -297,7 +386,8 @@
   let fileName = $derived(app.vault?.name.replace(/\.age$/, "") ?? "vault.md");
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onblur={hideAll} onbeforeunload={(event) => { if (dirty) { event.preventDefault(); event.returnValue = ""; } }} />
+<svelte:document onvisibilitychange={() => { if (document.hidden) hideAll(); }} />
 
 <div class="screen">
   <header>
@@ -418,9 +508,10 @@
                     <input
                       class="input mono"
                       type={r.secret && !r.shown ? "password" : "text"}
-                      value={r.value}
+                      value={r.secret && !r.shown && r.value.includes("\n") ? "" : r.value}
+                      readonly={r.secret && !r.shown && r.value.includes("\n")}
                       oninput={(e) => setValue(r, e.currentTarget.value)}
-                      placeholder={r.keepFrom !== null ? tr("•••••••• (без изменений)") : tr("значение")}
+                      placeholder={r.secret && !r.shown && r.value.includes("\n") ? tr("•••••••• (показать для правки)") : r.keepFrom !== null ? tr("•••••••• (без изменений)") : tr("значение")}
                       aria-label={`${tr("Значение поля")} ${r.key || tr("без названия")}`}
                       autocomplete="off"
                       spellcheck="false"
@@ -428,7 +519,7 @@
                   {/if}
                   <div class="field-actions">
                     {#if r.secret}
-                      <IconButton icon="generate" label={tr("Сгенерировать пароль")} onclick={() => generate(r)} />
+                      <IconButton icon="generate" label={tr("Сгенерировать пароль")} onclick={() => openGenerator(r)} />
                       <IconButton
                         icon={r.shown ? "eye-off" : "eye"}
                         label={r.shown ? tr("Скрыть значение") : tr("Показать значение")}
@@ -524,19 +615,43 @@
   </div>
 </div>
 
-<ConfirmDialog open={askLeave} title={tr("Сохранить изменения?")} oncancel={() => (askLeave = false)}>
+<ConfirmDialog open={pendingTemplate !== null} title={tr("Сменить шаблон?")} oncancel={() => (pendingTemplate = null)}>
+  {tr("Введённые поля будут удалены.")}
+  {#snippet actions()}
+    <Button onclick={() => (pendingTemplate = null)}>{tr("Отмена")}</Button>
+    <Button variant="primary" onclick={() => { if (pendingTemplate) applyTemplate(pendingTemplate); pendingTemplate = null; }}>{tr("Сменить шаблон")}</Button>
+  {/snippet}
+</ConfirmDialog>
+
+<ConfirmDialog open={generatorRow !== null} title={tr("Генератор пароля")} oncancel={() => { generatorRow = null; generated = ""; }}>
+  <div class="generator">
+    <label>{tr("Длина")} <input type="number" min="8" max="128" bind:value={generatorLength} oninput={() => (generated = "")} /></label>
+    {#each ["lowercase", "uppercase", "digits", "symbols"] as kind}
+      <label><input type="checkbox" bind:checked={generatorOptions[kind as keyof typeof generatorOptions]} onchange={() => (generated = "")} />{tr(({ lowercase: "Строчные", uppercase: "Прописные", digits: "Цифры", symbols: "Символы" } as const)[kind as keyof typeof generatorOptions])}</label>
+    {/each}
+    {#if generated}<input type="password" readonly value={generated} aria-label={tr("Новый пароль")} />{/if}
+    {#if generatorError}<p role="alert">{generatorError}</p>{/if}
+  </div>
+  {#snippet actions()}
+    <Button onclick={() => { generatorRow = null; generated = ""; }}>{tr("Отмена")}</Button>
+    <Button onclick={generate}>{tr("Сгенерировать")}</Button>
+    <Button variant="primary" disabled={!generated} onclick={useGenerated}>{tr("Использовать")}</Button>
+  {/snippet}
+</ConfirmDialog>
+
+<ConfirmDialog open={askLeave} title={tr("Сохранить изменения?")} oncancel={() => { askLeave = false; closeAfterLeave = false; }}>
   {entry ? `${tr("Вы изменили запись")} «${entry.title}».` : tr("Вы начали новую запись.")} {tr("Если выйти без сохранения, правки пропадут.")}
   {#snippet actions()}
     <div class="spread">
-      <button type="button" class="discard" onclick={() => go("main")}>{tr("Не сохранять")}</button>
+      <button type="button" class="discard" onclick={async () => { go("main"); if (closeAfterLeave) { await tick(); await getCurrentWindow().close(); } }}>{tr("Не сохранять")}</button>
       <div class="bar-actions">
-        <Button autofocus onclick={() => (askLeave = false)}>{tr("Отмена")}</Button>
+        <Button autofocus onclick={() => { askLeave = false; closeAfterLeave = false; }}>{tr("Отмена")}</Button>
         <Button
           variant="primary"
           disabled={!canSave}
           onclick={async () => {
             askLeave = false;
-            await save();
+            if (!await save()) closeAfterLeave = false;
           }}>{tr("Сохранить")}</Button
         >
       </div>
@@ -562,6 +677,11 @@
 {/if}
 
 <style>
+  .generator { display: grid; gap: 12px; margin-top: 16px; }
+  .generator label { display: flex; align-items: center; gap: 10px; }
+  .generator input[type="number"] { width: 72px; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+  .generator input[type="password"] { width: 100%; padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); }
+  .generator p { color: var(--danger); }
   .screen {
     height: 100%;
     display: flex;

@@ -45,6 +45,17 @@ fn missing_keys_take_defaults_from_the_design() {
     assert_eq!(config.clipboard_clear_seconds, 30);
     assert!(config.lock_on_minimize && config.backups_enabled);
     assert_eq!(config.backups_to_keep, 30);
+    assert_eq!(config.reveal_seconds, 30);
+}
+
+#[test]
+fn reveal_delay_is_normalized() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("config.json");
+    fs::write(&path, r#"{"reveal_seconds": 999}"#).unwrap();
+    assert_eq!(AppConfig::load(&path).reveal_seconds, 30);
+    fs::write(&path, r#"{"reveal_seconds": 10}"#).unwrap();
+    assert_eq!(AppConfig::load(&path).reveal_seconds, 10);
 }
 
 #[test]

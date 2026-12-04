@@ -4,7 +4,7 @@
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { api, errorText, type ConflictView, type EntryView } from "./api";
-import { go } from "./nav.svelte";
+import { app, go } from "./nav.svelte";
 import { showToast } from "./toast.svelte";
 import { t } from "./language.svelte";
 
@@ -31,17 +31,33 @@ export const collapsed = new SvelteSet<string>();
 /// Номер «поколения» показанных секретов. Растёт при каждом сбросе: ответ на
 /// «показать», пришедший после сброса, относится к старым данным и отбрасывается.
 let revealEpoch = 0;
+const revealTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const revealRequests = new Map<string, number>();
+
+function hideKey(key: string) {
+  clearTimeout(revealTimers.get(key));
+  revealTimers.delete(key);
+  revealRequests.set(key, (revealRequests.get(key) ?? 0) + 1);
+  delete vault.revealed[key];
+}
 
 function hideSecrets() {
   revealEpoch++;
+  for (const key of revealTimers.keys()) clearTimeout(revealTimers.get(key));
+  revealTimers.clear();
+  revealRequests.clear();
   vault.revealed = {};
 }
+
+window.addEventListener("blur", hideSecrets);
+document.addEventListener("visibilitychange", () => { if (document.hidden) hideSecrets(); });
 
 // Показанный секрет не переходит на другую запись или раздел.
 $effect.root(() => {
   $effect(() => {
     void vault.selectedId;
     void vault.selectedSection;
+    void app.screen;
     untrack(hideSecrets);
   });
 });
@@ -79,12 +95,17 @@ export async function loadEntries() {
 export async function toggleReveal(entryId: number, field: number) {
   const key = revealKey(entryId, field);
   if (key in vault.revealed) {
-    delete vault.revealed[key];
+    hideKey(key);
     return;
   }
   const epoch = revealEpoch;
+  const request = (revealRequests.get(key) ?? 0) + 1;
+  revealRequests.set(key, request);
   const value = await api.revealField(entryId, field);
-  if (epoch === revealEpoch) vault.revealed[key] = value;
+  if (epoch === revealEpoch && revealRequests.get(key) === request) {
+    vault.revealed[key] = value;
+    revealTimers.set(key, setTimeout(() => hideKey(key), app.settings.revealSeconds * 1000));
+  }
 }
 
 export async function deleteEntry(entryId: number, title: string) {

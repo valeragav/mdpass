@@ -19,6 +19,8 @@ pub struct AppConfig {
     pub auto_lock_minutes: u32,
     /// Через сколько секунд после копирования очищается буфер обмена. 0 — не очищать.
     pub clipboard_clear_seconds: u32,
+    /// Через сколько секунд скрывать показанные секреты.
+    pub reveal_seconds: u32,
     /// Блокировать хранилище, когда окно сворачивают.
     pub lock_on_minimize: bool,
     /// Делать зашифрованную копию файла перед каждой записью.
@@ -93,6 +95,7 @@ impl Default for AppConfig {
             recent_vaults: Vec::new(),
             auto_lock_minutes: 5,
             clipboard_clear_seconds: 30,
+            reveal_seconds: 30,
             lock_on_minimize: true,
             backups_enabled: true,
             backups_to_keep: 30,
@@ -166,6 +169,9 @@ impl AppConfig {
         self.recent_vaults = recent;
         self.auto_lock_minutes = self.auto_lock_minutes.min(24 * 60);
         self.clipboard_clear_seconds = self.clipboard_clear_seconds.min(60 * 60);
+        if ![10, 30, 60].contains(&self.reveal_seconds) {
+            self.reveal_seconds = defaults.reveal_seconds;
+        }
         self.sidebar_width = self.sidebar_width.clamp(SIDEBAR_WIDTH.0, SIDEBAR_WIDTH.2);
         let valid_accent = self.accent.len() == 7
             && self.accent.starts_with('#')

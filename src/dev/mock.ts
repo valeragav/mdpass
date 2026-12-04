@@ -235,6 +235,7 @@ function renumber() {
 let settings = {
   autoLockMinutes: 5,
   clipboardClearSeconds: 30,
+  revealSeconds: 30,
   lockOnMinimize: true,
   backupsEnabled: true,
   backupsToKeep: 30,
@@ -402,6 +403,7 @@ mockIPC(
       // Запись «конфликт» изображает файл, который изменили вне приложения так, что
       // слить не вышло; «две версии» — слияние, где запись изменили с двух сторон.
       const title = (args as { draft: Draft }).draft.title;
+      if (title === "ошибка записи") throw { kind: "io", message: "Не удалось записать файл" };
       if (title === "конфликт") throw { kind: "changedOnDisk" };
       const id = nextId++;
       const draft = (args as { draft: Draft }).draft;
@@ -489,8 +491,37 @@ mockIPC(
       return null;
     }
     case "generate_password":
-      return Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%&*-_"[b % 65]).join("");
+    {
+      const { length = 20, options = { lowercase: true, uppercase: true, digits: true, symbols: true } } = args as {
+        length?: number; options?: { lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean };
+      };
+      if (!Number.isInteger(length) || length < 8 || length > 128) throw { kind: "invalid", message: "Длина должна быть от 8 до 128" };
+      const classes = [
+        ["abcdefghijkmnpqrstuvwxyz", options.lowercase],
+        ["ABCDEFGHJKLMNPQRSTUVWXYZ", options.uppercase],
+        ["23456789", options.digits],
+        ["!@#$%&*-_", options.symbols],
+      ] as const;
+      const selected = classes.filter(([, on]) => on).map(([chars]) => chars);
+      if (!selected.length) throw { kind: "invalid", message: "Выберите хотя бы один набор символов" };
+      const random = (bound: number) => {
+        const zone = 0x100000000 - 0x100000000 % bound;
+        let value: number;
+        do { value = crypto.getRandomValues(new Uint32Array(1))[0]; } while (value >= zone);
+        return value % bound;
+      };
+      const alphabet = selected.join("");
+      const chars = selected.map((set) => set[random(set.length)]);
+      while (chars.length < length) chars.push(alphabet[random(alphabet.length)]);
+      for (let i = chars.length - 1; i > 0; i--) {
+        const j = random(i + 1);
+        [chars[i], chars[j]] = [chars[j], chars[i]];
+      }
+      return chars.join("");
+    }
     case "list_backups":
+      if (new URLSearchParams(location.search).get("backups") === "error") throw { kind: "io", message: "Не удалось прочитать копии" };
+      if (new URLSearchParams(location.search).get("backups") === "empty") return [];
       return [
         { id: "20261012T084203123Z-update.age", createdMs: Date.UTC(2026, 9, 12, 8, 42), kind: "update" },
         { id: "20261012T071500000Z-add.age", createdMs: Date.UTC(2026, 9, 12, 7, 15), kind: "add" },

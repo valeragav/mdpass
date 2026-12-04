@@ -46,6 +46,7 @@ export const app = $state<AppState>({
   settings: {
     autoLockMinutes: 5,
     clipboardClearSeconds: 30,
+    revealSeconds: 30,
     lockOnMinimize: true,
     backupsEnabled: true,
     backupsToKeep: 30,

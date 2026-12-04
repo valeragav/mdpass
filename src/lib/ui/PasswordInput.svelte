@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import Icon from "./Icon.svelte";
   import { t } from "../language.svelte";
+  import { app } from "../nav.svelte";
 
   interface Props {
     id: string;
@@ -21,7 +23,17 @@
   }: Props = $props();
 
   let shown = $state(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function hide() { clearTimeout(timer); shown = false; }
+  function toggle() {
+    if (shown) { hide(); return; }
+    shown = true;
+    timer = setTimeout(hide, app.settings.revealSeconds * 1000);
+  }
+  onDestroy(hide);
 </script>
+<svelte:window onblur={hide} />
+<svelte:document onvisibilitychange={() => { if (document.hidden) hide(); }} />
 
 <div class="wrap">
   <!-- svelte-ignore a11y_autofocus -->
@@ -41,7 +53,7 @@
     type="button"
     class="eye"
     aria-label={shown ? t("Скрыть пароль") : t("Показать пароль")}
-    onclick={() => (shown = !shown)}
+    onclick={toggle}
   >
     <Icon name={shown ? "eye-off" : "eye"} size={18} />
   </button>

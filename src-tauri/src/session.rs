@@ -43,6 +43,9 @@ pub struct Session {
 }
 
 impl Session {
+    pub fn config_path(&self) -> &std::path::Path {
+        &self.config_path
+    }
     pub fn new(config_path: PathBuf, backups_root: PathBuf) -> Self {
         Self {
             vault: None,

@@ -15,33 +15,73 @@ const SYMBOLS: &str = "!@#$%&*-_";
 
 pub const ALPHABET: &str = concat!("abcdefghijkmnpqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", "23456789", "!@#$%&*-_");
 
-/// Случайный пароль из [`ALPHABET`], в котором есть буквы обоих регистров, цифра
-/// и символ. Длина приводится к границам `MIN_LENGTH..=MAX_LENGTH`.
-pub fn generate(length: usize) -> Zeroizing<String> {
-    let length = length.clamp(MIN_LENGTH, MAX_LENGTH);
-    let alphabet = ALPHABET.as_bytes();
-    loop {
-        let mut password = Zeroizing::new(String::with_capacity(length));
-        for _ in 0..length {
-            password.push(char::from(alphabet[random_below(alphabet.len())]));
-        }
-        let has = |class: &str| password.chars().any(|c| class.contains(c));
-        if has(LOWER) && has(UPPER) && has(DIGITS) && has(SYMBOLS) {
-            return password;
-        }
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Options {
+    pub lowercase: bool,
+    pub uppercase: bool,
+    pub digits: bool,
+    pub symbols: bool,
+}
+
+impl Options {
+    pub const ALL: Self = Self { lowercase: true, uppercase: true, digits: true, symbols: true };
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self::ALL
     }
 }
 
+/// Выбирает каждый класс хотя бы один раз и перемешивает результат.
+pub fn generate_with_options(length: usize, options: Options) -> Result<Zeroizing<String>, String> {
+    if !(MIN_LENGTH..=MAX_LENGTH).contains(&length) {
+        return Err(format!("Длина должна быть от {MIN_LENGTH} до {MAX_LENGTH}"));
+    }
+    let classes =
+        [(LOWER, options.lowercase), (UPPER, options.uppercase), (DIGITS, options.digits), (SYMBOLS, options.symbols)];
+    let selected: Vec<&str> = classes.into_iter().filter_map(|(chars, on)| on.then_some(chars)).collect();
+    if selected.is_empty() {
+        return Err("Выберите хотя бы один набор символов".into());
+    }
+    let alphabet = Zeroizing::new(selected.concat().into_bytes());
+    let mut bytes = Zeroizing::new(Vec::with_capacity(length));
+    for class in selected {
+        let chars = class.as_bytes();
+        bytes.push(chars[random_below(chars.len())?]);
+    }
+    while bytes.len() < length {
+        bytes.push(alphabet[random_below(alphabet.len())?]);
+    }
+    for i in (1..bytes.len()).rev() {
+        let j = random_below(i + 1)?;
+        bytes.swap(i, j);
+    }
+    let mut password = Zeroizing::new(String::with_capacity(length));
+    for &byte in bytes.iter() {
+        password.push(char::from(byte));
+    }
+    Ok(password)
+}
+
+/// Случайный пароль из [`ALPHABET`], в котором есть буквы обоих регистров, цифра
+/// и символ. Длина приводится к границам `MIN_LENGTH..=MAX_LENGTH`.
+pub fn generate(length: usize) -> Zeroizing<String> {
+    generate_with_options(length.clamp(MIN_LENGTH, MAX_LENGTH), Options::ALL)
+        .expect("системный генератор случайных чисел")
+}
+
 /// Равномерное случайное число в `0..bound` без перекоса остатка от деления.
-fn random_below(bound: usize) -> usize {
+fn random_below(bound: usize) -> Result<usize, String> {
     let bound = u32::try_from(bound).expect("маленький алфавит");
     let zone = u32::MAX - u32::MAX % bound;
     loop {
         let mut bytes = [0u8; 4];
-        getrandom::fill(&mut bytes).expect("системный генератор случайных чисел");
+        getrandom::fill(&mut bytes).map_err(|err| err.to_string())?;
         let value = u32::from_le_bytes(bytes);
         if value < zone {
-            return (value % bound) as usize;
+            return Ok((value % bound) as usize);
         }
     }
 }

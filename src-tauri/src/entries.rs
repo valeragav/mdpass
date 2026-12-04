@@ -328,8 +328,10 @@ pub async fn move_section(
 }
 
 #[tauri::command(async)]
-pub fn generate_password(length: Option<usize>) -> String {
-    password::generate(length.unwrap_or(password::DEFAULT_LENGTH)).as_str().to_owned()
+pub fn generate_password(length: Option<usize>, options: Option<password::Options>) -> Result<String, CommandError> {
+    password::generate_with_options(length.unwrap_or(password::DEFAULT_LENGTH), options.unwrap_or_default())
+        .map(|value| value.as_str().to_owned())
+        .map_err(|message| CommandError::Invalid { message })
 }
 
 #[cfg(test)]

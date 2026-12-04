@@ -42,6 +42,7 @@
   // Варианты взяты с экрана настроек в дизайне.
   const LOCK = [1, 5, 15, 30, 0];
   const CLIP = [15, 30, 60, 0];
+  const REVEAL = [10, 30, 60];
   const KEEP = [10, 30, 100];
   const THEMES: [Settings["theme"], Translation][] = [
     ["dark", "Тёмная"],
@@ -77,9 +78,22 @@
     else go("main");
   }
   let backupsDir = $state<string | null>(null);
+  let backupsDirError = $state<string | null>(null);
+  let latestBackup = $state<number | null>(null);
+  let backupError = $state<string | null>(null);
+  let backupLoading = $state(false);
   $effect(() => {
-    if (tab === "file" && backupsDir === null) api.backupsLocation().then((dir) => (backupsDir = dir), () => {});
+    if (tab === "file" && backupsDir === null && backupsDirError === null) api.backupsLocation().then((dir) => (backupsDir = dir), (err) => (backupsDirError = errorText(err)));
   });
+  $effect(() => { if (tab === "file") refreshBackupStatus(); });
+
+  async function refreshBackupStatus() {
+    backupLoading = true;
+    backupError = null;
+    try { latestBackup = (await api.listBackups())[0]?.createdMs ?? null; }
+    catch (err) { latestBackup = null; backupError = errorText(err); }
+    finally { backupLoading = false; }
+  }
 
   async function showBackups() {
     if (!backupsDir) return;
@@ -100,6 +114,7 @@
     app.settings = { ...before, ...patch };
     try {
       app.settings = await api.updateSettings(app.settings);
+      if ("backupsEnabled" in patch || "backupsToKeep" in patch) await refreshBackupStatus();
     } catch (err) {
       app.settings = before;
       showToast(errorText(err));
@@ -210,6 +225,10 @@
               t("Очистка буфера обмена"),
             )}
           </div>
+          <div class="row stacked">
+            <div><div class="name">{t("Скрывать секреты через")}</div><div class="hint">{t("Показанные значения скрываются автоматически")}</div></div>
+            {@render chips(choices(REVEAL, app.settings.revealSeconds, (o) => `${o} ${t("с")}`, (o) => update({ revealSeconds: o })), t("Скрывать секреты через"))}
+          </div>
           <div class="row">
             <div>
               <div class="name">{t("Блокировать при сворачивании окна")}</div>
@@ -247,6 +266,10 @@
             </div>
             {@render toggle(app.settings.backupsEnabled, t("Копия перед каждой записью"), () => update({ backupsEnabled: !app.settings.backupsEnabled }))}
           </div>
+          <div class="row stacked" aria-live="polite">
+            <div class="name">{t("Последняя копия")}</div>
+            <div class="hint">{backupError ? backupError : !app.settings.backupsEnabled ? t("Создание копий выключено") : backupLoading ? "…" : latestBackup === null ? t("Копий пока нет") : `${t("Последняя копия")}: ${new Intl.DateTimeFormat(language.current === "en" ? "en-US" : "ru", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(latestBackup))}`}</div>
+          </div>
           <div class="row stacked">
             <div>
               <div class="name">{t("Сколько копий хранить")}</div>
@@ -263,7 +286,7 @@
               <div class="hint">{t("В папке приложения, отдельно от файла хранилища")}</div>
             </div>
             <div class="file-row">
-              <div class="file mono"><Icon name="file" /><span>{backupsDir ?? "…"}</span></div>
+              <div class="file mono"><Icon name="file" /><span>{backupsDirError ?? backupsDir ?? "…"}</span></div>
               {#if !IS_MOBILE}
                 <Button size="sm" disabled={!backupsDir} onclick={showBackups}>{t("Показать в папке")}</Button>
               {/if}

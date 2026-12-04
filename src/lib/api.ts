@@ -1,5 +1,5 @@
 // Команды Rust-части. Типы повторяют `src-tauri/src/commands.rs`.
-import { t } from "./language.svelte";
+import { t, type Translation } from "./language.svelte";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { IS_MOBILE } from "./platform";
@@ -20,6 +20,7 @@ export interface Settings {
   autoLockMinutes: number;
   /// 0 — не очищать.
   clipboardClearSeconds: number;
+  revealSeconds: number;
   lockOnMinimize: boolean;
   backupsEnabled: boolean;
   backupsToKeep: number;
@@ -243,7 +244,7 @@ export function errorText(err: unknown): string {
     case "clipboard":
       return `${t("Не удалось скопировать:")} ${err.message}`;
     case "invalid":
-      return err.message;
+      return t(err.message as Translation);
     case "otherPassphrase":
       return t("Копия зашифрована прежним мастер-паролем: она сделана до его смены");
     case "stale":
@@ -317,7 +318,8 @@ export const api = {
   setFavorite: (entryId: number, favorite: boolean) => call<void>("set_favorite", { entryId, favorite }),
   /// Записи получают номера в избранном 1, 2, 3… в этом порядке.
   orderFavorites: (entryIds: number[]) => call<void>("order_favorites", { entryIds }),
-  generatePassword: (length?: number) => invoke<string>("generate_password", { length }),
+  generatePassword: (length?: number, options?: { lowercase: boolean; uppercase: boolean; digits: boolean; symbols: boolean }) =>
+    invoke<string>("generate_password", { length, options }),
   moveEntry: (entryId: number, path: string[], beforeId: number | null) =>
     call<void>("move_entry", { entryId, path, beforeId }),
   moveSection: (path: string[], parent: string[], before: string[] | null) =>

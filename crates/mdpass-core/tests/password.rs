@@ -1,6 +1,29 @@
 use std::collections::HashSet;
 
-use mdpass_core::password::{ALPHABET, DEFAULT_LENGTH, MAX_LENGTH, MIN_LENGTH, generate};
+use mdpass_core::password::{
+    ALPHABET, DEFAULT_LENGTH, MAX_LENGTH, MIN_LENGTH, Options, generate, generate_with_options,
+};
+
+#[test]
+fn selected_classes_are_present_and_unselected_classes_are_absent() {
+    let options = Options { lowercase: true, uppercase: false, digits: true, symbols: false };
+    for _ in 0..100 {
+        let password = generate_with_options(8, options).unwrap();
+        assert!(password.bytes().any(|b| b.is_ascii_lowercase()));
+        assert!(password.bytes().any(|b| b.is_ascii_digit()));
+        assert!(!password.bytes().any(|b| b.is_ascii_uppercase() || !b.is_ascii_alphanumeric()));
+    }
+}
+
+#[test]
+fn invalid_options_return_errors() {
+    let none = Options { lowercase: false, uppercase: false, digits: false, symbols: false };
+    assert!(generate_with_options(20, none).is_err());
+    assert!(generate_with_options(7, Options::default()).is_err());
+    assert!(generate_with_options(129, Options::default()).is_err());
+    let unique: HashSet<_> = ALPHABET.bytes().collect();
+    assert_eq!(unique.len(), ALPHABET.len());
+}
 
 #[test]
 fn password_has_the_requested_length_and_uses_the_alphabet() {

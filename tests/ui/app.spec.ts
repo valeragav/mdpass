@@ -11,6 +11,160 @@ async function unlock(page: Page) {
 
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Записи" });
 
+test("редактор предупреждает при смене шаблона и закрытии вкладки", async ({ page }) => {
+  await unlock(page);
+  await page.getByRole("button", { name: "Новая запись" }).click();
+  await page.getByLabel("Значение поля ssh").fill("typed");
+  await page.getByRole("button", { name: "Сайт", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Сменить шаблон?" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Сменить шаблон?" }).getByRole("button", { name: "Отмена" }).click();
+  await expect(page.getByLabel("Значение поля ssh")).toHaveValue("typed");
+  expect(await page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })).toBe(true);
+});
+
+test("выход с правками позволяет остаться или отказаться от них", async ({ page }) => {
+  await unlock(page);
+  await page.getByRole("button", { name: "Новая запись" }).click();
+  await page.getByLabel("Название").fill("черновик");
+  await page.getByRole("button", { name: "Отмена" }).click();
+  const dialog = page.getByRole("dialog", { name: "Сохранить изменения?" });
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await expect(page.getByLabel("Название")).toHaveValue("черновик");
+  await page.getByRole("button", { name: "Назад" }).click();
+  await dialog.getByRole("button", { name: "Не сохранять" }).click();
+  await expect(page.getByRole("heading", { name: "Новая запись" })).toHaveCount(0);
+});
+
+test("генератор применяет выбранные наборы только по кнопке Использовать", async ({ page }) => {
+  await unlock(page);
+  await page.getByRole("button", { name: "Новая запись" }).click();
+  const field = page.getByLabel("Значение поля password");
+  await field.fill("draft");
+  await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
+  await expect(field).toHaveValue("draft");
+  await page.getByRole("dialog", { name: "Генератор пароля" }).getByRole("button", { name: "Отмена" }).click();
+  await expect(field).toHaveValue("draft");
+  await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
+  const dialog = page.getByRole("dialog", { name: "Генератор пароля" });
+  await dialog.getByLabel("Прописные").uncheck();
+  await dialog.getByLabel("Цифры").uncheck();
+  await dialog.getByLabel("Символы").uncheck();
+  await dialog.getByLabel("Длина").fill("12");
+  await dialog.getByRole("button", { name: "Сгенерировать", exact: true }).click();
+  await dialog.getByRole("button", { name: "Использовать" }).click();
+  await expect(field).toHaveValue(/^[a-z]{12}$/);
+});
+
+test("настройки показывают срок показа и последнюю копию", async ({ page }) => {
+  await unlock(page);
+  await page.getByRole("button", { name: "Настройки" }).click();
+  await expect(page.getByRole("group", { name: "Скрывать секреты через" }).getByRole("button", { name: "30 с" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Файл и копии" }).click();
+  await expect(page.getByText(/Последняя копия.*12 окт/)).toBeVisible();
+  await page.getByRole("switch", { name: "Копия перед каждой записью" }).click();
+  await expect(page.getByText("Создание копий выключено")).toBeVisible();
+});
+
+for (const [mode, expected] of [["empty", "Копий пока нет"], ["error", "Не удалось прочитать копии"]] as const) {
+  test(`состояние копий: ${mode}`, async ({ page }) => {
+    await page.goto(`/?backups=${mode}`);
+    await page.getByLabel("Мастер-пароль").fill("password1");
+    await page.getByRole("button", { name: "Разблокировать" }).click();
+    await page.getByRole("button", { name: "Настройки" }).click();
+    await page.getByRole("button", { name: "Файл и копии" }).click();
+    await expect(page.getByText(expected)).toBeVisible();
+  });
+}
+
+test("показанный секрет скрывается по таймеру", async ({ page }) => {
+  await page.clock.install();
+  await unlock(page);
+  await page.getByRole("button", { name: "Показать password" }).click();
+  await expect(page.getByText("q7#Lm2vX9pTe")).toBeVisible();
+  await page.clock.fastForward(30_000);
+  await expect(page.getByText("q7#Lm2vX9pTe")).toHaveCount(0);
+});
+
+test("редактор скрывает показанный секрет и сохраняет введённую правку", async ({ page }) => {
+  await page.clock.install();
+  await unlock(page);
+  await page.getByRole("button", { name: "Редактировать" }).click();
+  const field = page.getByLabel("Значение поля password");
+  await page.getByRole("button", { name: "Показать значение" }).click();
+  await expect(field).toHaveValue("q7#Lm2vX9pTe");
+  await page.clock.fastForward(30_000);
+  await expect(field).toHaveValue("");
+  await page.getByRole("button", { name: "Показать значение" }).click();
+  await field.fill("changed");
+  await page.clock.fastForward(30_000);
+  await expect(field).toHaveValue("changed");
+  await expect(field).toHaveAttribute("type", "password");
+});
+
+test("таймер сохраняет многострочную правку после скрытия", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/");
+  await page.getByRole("button", { name: /work\.md\.age/ }).click();
+  await page.getByLabel("Мастер-пароль").fill("password1");
+  await page.getByRole("button", { name: "Разблокировать" }).click();
+  await sidebar(page).getByRole("button", { name: /deploy-ключ/ }).click();
+  await page.getByRole("button", { name: "Редактировать" }).click();
+  await page.getByRole("button", { name: "Показать значение" }).click();
+  const field = page.getByLabel("Значение поля private_key");
+  await field.fill("line one\nline two");
+  await page.clock.fastForward(30_000);
+  await expect(field).toHaveAttribute("readonly", "");
+  await page.getByRole("button", { name: "Показать значение" }).click();
+  await expect(field).toHaveValue("line one\nline two");
+});
+
+test("прежний секрет в копии скрывается по таймеру", async ({ page }) => {
+  await page.clock.install();
+  await unlock(page);
+  await page.getByRole("button", { name: "Настройки" }).click();
+  await page.getByRole("button", { name: "Файл и копии" }).click();
+  await page.getByRole("button", { name: "Открыть резервные копии" }).click();
+  const web01 = page.locator(".change", { hasText: "web-01 (прод)" });
+  await web01.getByRole("button", { name: "Показать прежний password" }).click();
+  await expect(web01.getByLabel("Прежнее значение password")).toContainText("Old#Pass-2025");
+  await page.clock.fastForward(30_000);
+  await expect(web01.getByLabel("Прежнее значение password")).toContainText("••••••••");
+});
+
+test("поле мастер-пароля снова маскируется по таймеру", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/");
+  const password = page.getByLabel("Мастер-пароль");
+  await password.fill("password1");
+  await page.getByRole("button", { name: "Показать пароль" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.clock.fastForward(30_000);
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toHaveValue("password1");
+});
+
+test("ошибка сохранения оставляет черновик в редакторе", async ({ page }) => {
+  await unlock(page);
+  await page.getByRole("button", { name: "Новая запись" }).click();
+  await page.getByLabel("Название").fill("ошибка записи");
+  await page.getByLabel("Значение поля password").fill("draft-secret");
+  await page.getByRole("button", { name: "Сохранить запись" }).click();
+  await expect(page.getByRole("alert")).toContainText("Не удалось записать файл");
+  await expect(page.getByLabel("Значение поля password")).toHaveValue("draft-secret");
+  await expect(page.getByRole("heading", { name: "Новая запись" })).toBeVisible();
+});
+
+test("генератор показывает ошибку без выбранных наборов", async ({ page }) => {
+  await unlock(page);
+  await page.getByRole("button", { name: "Новая запись" }).click();
+  await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
+  const dialog = page.getByRole("dialog", { name: "Генератор пароля" });
+  for (const name of ["Строчные", "Прописные", "Цифры", "Символы"]) await dialog.getByLabel(name).uncheck();
+  await dialog.getByRole("button", { name: "Сгенерировать", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Выберите хотя бы один набор символов");
+  await expect(page.getByLabel("Значение поля password")).toHaveValue("");
+});
+
 test("язык интерфейса переключается, сохраняется после перезагрузки и возвращается на русский", async ({ page }) => {
   await unlock(page);
   await page.getByRole("button", { name: "Настройки" }).click();
@@ -366,6 +520,9 @@ test("новая запись подставляет выбранный разд
   await page.getByLabel("Название").fill("gamma");
   await page.getByLabel("Значение поля ssh").fill("deploy@192.0.2.1");
   await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
+  const generator = page.getByRole("dialog", { name: "Генератор пароля" });
+  await generator.getByRole("button", { name: "Сгенерировать", exact: true }).click();
+  await generator.getByRole("button", { name: "Использовать" }).click();
   await page.getByRole("button", { name: "Сохранить запись" }).click();
 
   await expect(page.getByRole("status")).toContainText("Запись добавлена");
