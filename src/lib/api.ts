@@ -1,4 +1,5 @@
 // Команды Rust-части. Типы повторяют `src-tauri/src/commands.rs`.
+import { t } from "./language.svelte";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { IS_MOBILE } from "./platform";
@@ -220,41 +221,41 @@ export function errorText(err: unknown): string {
   if (!isCommandError(err)) return String(err);
   switch (err.kind) {
     case "wrongPassphrase":
-      return "Неверный мастер-пароль";
+      return t("Неверный мастер-пароль");
     case "tooSoon":
-      return "Подождите перед следующей попыткой";
+      return t("Подождите перед следующей попыткой");
     case "damaged":
-      return "Файл повреждён или изменён вне приложения";
+      return t("Файл повреждён или изменён вне приложения");
     case "notFound":
-      return "Файл не найден";
+      return t("Файл не найден");
     case "alreadyExists":
-      return "Такой файл уже есть. Выберите другое имя или откройте его";
+      return t("Такой файл уже есть. Выберите другое имя или откройте его");
     case "emptyPassphrase":
-      return "Мастер-пароль не может быть пустым";
+      return t("Мастер-пароль не может быть пустым");
     case "passphraseRequired":
-      return "Файл зашифрован: введите мастер-пароль";
+      return t("Файл зашифрован: введите мастер-пароль");
     case "changedOnDisk":
-      return "Файл изменён вне приложения. Изменение не записано";
+      return t("Файл изменён вне приложения. Изменение не записано");
     case "locked":
-      return "Хранилище заблокировано";
+      return t("Хранилище заблокировано");
     case "entryNotFound":
-      return "Запись не найдена";
+      return t("Запись не найдена");
     case "clipboard":
-      return `Не удалось скопировать: ${err.message}`;
+      return `${t("Не удалось скопировать:")} ${err.message}`;
     case "invalid":
       return err.message;
     case "otherPassphrase":
-      return "Копия зашифрована прежним мастер-паролем: она сделана до его смены";
+      return t("Копия зашифрована прежним мастер-паролем: она сделана до его смены");
     case "stale":
-      return "Записи обновились из облака. Повторите действие";
+      return t("Записи обновились из облака. Повторите действие");
     case "cloud":
       return err.message;
     case "io":
-      return `Ошибка доступа к файлу: ${err.message}`;
+      return `${t("Ошибка доступа к файлу:")} ${err.message}`;
   }
 }
 
-const VAULT_FILTERS = [{ name: "Хранилище mdpass", extensions: ["age", "md"] }];
+const vaultFilters = () => [{ name: t("Хранилище mdpass"), extensions: ["age", "md"] }];
 
 export const api = {
   status: () => invoke<Status>("status"),
@@ -332,22 +333,22 @@ export const api = {
       multiple: false,
       directory: false,
       filters: [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }],
-      title: "Файл с паролями для импорта",
+      title: t("Файл с паролями для импорта"),
     });
     return typeof path === "string" ? api.adoptFile(path, "import") : null;
   },
 
   /// Диалог выбора места для нового хранилища.
   async pickNewVault(defaultPath?: string): Promise<VaultFile | null> {
-    const path = await save({ defaultPath, filters: VAULT_FILTERS, title: "Где создать хранилище" });
+    const path = await save({ defaultPath, filters: vaultFilters(), title: t("Где создать хранилище") });
     return path ? api.describePath(path) : null;
   },
 
   /// Диалог выбора существующего хранилища.
   async pickExistingVault(): Promise<VaultFile | null> {
     // Android не знает тип .age и не даёт выбрать такой файл с фильтром: на телефоне без фильтра.
-    const filters = IS_MOBILE ? undefined : VAULT_FILTERS;
-    const path = await open({ multiple: false, directory: false, filters, title: "Открыть хранилище" });
+    const filters = IS_MOBILE ? undefined : vaultFilters();
+    const path = await open({ multiple: false, directory: false, filters, title: t("Открыть хранилище") });
     return typeof path === "string" ? api.adoptFile(path, "vault") : null;
   },
 };

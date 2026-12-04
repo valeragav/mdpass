@@ -18,12 +18,13 @@
   import Logo from "../lib/ui/Logo.svelte";
   import PasswordInput from "../lib/ui/PasswordInput.svelte";
   import { loadEntries } from "../lib/vault.svelte";
+  import { language, t, type Translation } from "../lib/language.svelte";
 
   /// Файл не открывается: восстанавливаем без открытого хранилища, по паролю.
   const damaged = app.backupsFrom === "file-error";
   const vaultPath = damaged ? app.vault?.path : undefined;
 
-  const REASONS: Record<BackupKind, string> = {
+  const REASONS: Record<BackupKind, Translation> = {
     add: "Перед добавлением записи",
     update: "Перед изменением записи",
     delete: "Перед удалением записи",
@@ -34,13 +35,9 @@
     sync: "Перед синхронизацией с облаком",
   };
 
-  const dateFormat = new Intl.DateTimeFormat("ru", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const formatDate = (ms: number) => dateFormat.format(new Date(ms));
+  const formatDate = (ms: number) => new Intl.DateTimeFormat(language.current === "en" ? "en-US" : "ru", {
+    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+  }).format(new Date(ms));
 
   let backups = $state<BackupView[]>([]);
   let selectedId = $state<string | null>(null);
@@ -107,13 +104,13 @@
   function changeText(change: BackupChange): { sign: string; tone: string; text: string } {
     switch (change.kind) {
       case "added":
-        return { sign: "+", tone: "added", text: `«${change.title}» вернётся` };
+        return { sign: "+", tone: "added", text: `«${change.title}» ${t("вернётся")}` };
       case "removed":
-        return { sign: "−", tone: "removed", text: `«${change.title}» будет удалена: в этой копии её нет` };
+        return { sign: "−", tone: "removed", text: `«${change.title}» ${t("будет удалена: в этой копии её нет")}` };
       case "changed": {
         const keys = change.fields.map((f) => f.key).join(", ");
-        const what = change.fields.length === 1 ? `поле ${keys} вернётся` : `поля ${keys} вернутся`;
-        return { sign: "~", tone: "changed", text: `«${change.title}»: ${what} к прежнему значению` };
+        const what = change.fields.length === 1 ? `${t("поле")} ${keys} ${t("вернётся")}` : `${t("поля")} ${keys} ${t("вернутся")}`;
+        return { sign: "~", tone: "changed", text: `«${change.title}»: ${what} ${t("к прежнему значению")}` };
       }
     }
   }
@@ -122,9 +119,9 @@
   const isMark = (key: string) => key === "tags" || key === "favorite";
 
   function fieldValue(change: number, field: FieldChange): string {
-    if (field.missing) return "в копии нет — пропадёт";
+    if (field.missing) return t("в копии нет — пропадёт");
     if (field.secret) return revealed[`${change}:${field.key}`] ?? "••••••••";
-    return field.before || "пусто";
+    return field.before || t("пусто");
   }
 
   async function toggleOld(i: number, change: BackupChange, field: FieldChange) {
@@ -151,7 +148,7 @@
   async function copyOld(change: BackupChange, field: FieldChange) {
     try {
       await api.copyBackupField(selected!.id, change.path, change.title, field.key);
-      showToast(`Скопировано прежнее значение ${field.key}`);
+      showToast(`${t("Скопировано прежнее значение")} ${field.key}`);
     } catch (err) {
       error = errorText(err);
     }
@@ -169,7 +166,7 @@
     try {
       await api.restoreBackupEntry(id, change.path, change.title);
       await loadEntries();
-      showToast(`Запись «${change.title}» восстановлена из копии`);
+      showToast(`${t("Запись")} «${change.title}» ${t("восстановлена из копии")}`);
       backups = await api.listBackups();
       await select(id);
     } catch (err) {
@@ -192,7 +189,7 @@
         await api.restoreBackup(selected.id);
       }
       await loadEntries();
-      showToast(`Восстановлена копия от ${formatDate(selected.createdMs)}`);
+      showToast(`${t("Восстановлена копия от")} ${formatDate(selected.createdMs)}`);
       go("main");
     } catch (err) {
       error = errorText(err);
@@ -204,7 +201,7 @@
   async function exportFile() {
     if (!selected) return;
     try {
-      if (await api.exportBackup(selected.id, vaultPath)) showToast("Копия сохранена в файл");
+      if (await api.exportBackup(selected.id, vaultPath)) showToast(t("Копия сохранена в файл"));
     } catch (err) {
       error = errorText(err);
     }
@@ -220,7 +217,7 @@
 <div class="screen">
   <header>
     <Button variant="ghost" size="sm" icon="back" back onclick={back}>
-      {layout.narrow && opened ? "Копии" : app.backupsFrom === "settings" ? "Настройки" : "Назад"}
+      {layout.narrow && opened ? t("Копии") : app.backupsFrom === "settings" ? t("Настройки") : t("Назад")}
     </Button>
     <Logo size="sm" />
     <span class="spacer"></span>
@@ -229,14 +226,14 @@
   <div class="body" class:listing class:opened={layout.narrow && opened}>
     <div class="list-pane">
       <div class="list-head">
-        <h1>Резервные копии</h1>
-        <span>Каждая копия зашифрована тем мастер-паролем, который был в момент копирования</span>
+        <h1>{t("Резервные копии")}</h1>
+        <span>{t("Каждая копия зашифрована тем мастер-паролем, который был в момент копирования")}</span>
       </div>
       <div class="list scroll">
         {#if loading}
-          <p class="muted">Загружаем список…</p>
+          <p class="muted">{t("Загружаем список…")}</p>
         {:else if backups.length === 0}
-          <p class="muted">Копий пока нет. Они появятся после первой записи в хранилище.</p>
+          <p class="muted">{t("Копий пока нет. Они появятся после первой записи в хранилище.")}</p>
         {/if}
         {#each backups as backup (backup.id)}
           <button
@@ -250,7 +247,7 @@
             }}
           >
             <span class="date mono">{formatDate(backup.createdMs)}</span>
-            <span>{REASONS[backup.kind]}</span>
+            <span>{t(REASONS[backup.kind])}</span>
           </button>
         {/each}
       </div>
@@ -260,36 +257,35 @@
       {#if selected}
         <form class="inner" onsubmit={restore}>
           <div class="title">
-            <div class="mono when">Копия от {formatDate(selected.createdMs)}</div>
-            <h2>{REASONS[selected.kind]}</h2>
+            <div class="mono when">{t("Копия от")} {formatDate(selected.createdMs)}</div>
+            <h2>{t(REASONS[selected.kind])}</h2>
           </div>
 
           {#if damaged}
             <p class="muted">
-              Файл {app.vault?.name} не открывается. Копия заменит его, а повреждённый файл останется рядом с
-              пометкой «damaged».
+              {t("Файл")} {app.vault?.name} {t("не открывается. Копия заменит его, а повреждённый файл останется рядом с пометкой «damaged».")}
             </p>
             <div class="field">
-              <label for="restore-pass">Мастер-пароль этой копии</label>
+              <label for="restore-pass">{t("Мастер-пароль этой копии")}</label>
               <PasswordInput
                 id="restore-pass"
                 bind:value={password}
-                placeholder="Оставьте пустым, если копия без шифрования"
+                placeholder={t("Оставьте пустым, если копия без шифрования")}
                 autofocus
               />
             </div>
           {:else}
             <div class="group">
-              <div class="label">Что изменится при восстановлении</div>
+              <div class="label">{t("Что изменится при восстановлении")}</div>
               {#if previewing}
-                <p class="muted">Расшифровываем копию…</p>
+                <p class="muted">{t("Расшифровываем копию…")}</p>
               {:else if previewError}
                 <p class="warn" role="alert"><Icon name="warning" /> <span>{previewError}</span></p>
                 {#if otherPassphrase}
-                  <p class="muted">Её можно сохранить как файл и открыть прежним паролем.</p>
+                  <p class="muted">{t("Её можно сохранить как файл и открыть прежним паролем.")}</p>
                 {/if}
               {:else if preview && preview.length === 0}
-                <p class="muted">Копия совпадает с текущей версией: восстанавливать нечего.</p>
+                <p class="muted">{t("Копия совпадает с текущей версией: восстанавливать нечего.")}</p>
               {:else if preview}
                 <div class="changes">
                   {#each preview as change, i (i)}
@@ -306,14 +302,14 @@
                               disabled={restoringEntry !== null}
                               onclick={() => restoreEntry(change)}
                             >
-                              {restoringEntry === change.title ? "Возвращаем…" : "Вернуть запись"}
+                              {restoringEntry === change.title ? t("Возвращаем…") : t("Вернуть запись")}
                             </Button>
                           {/if}
                         </div>
                         {#if change.kind === "changed"}
                           <div class="old-fields">
                             {#each change.fields as field (field.key)}
-                              <div class="old" aria-label={`Прежнее значение ${field.key}`}>
+                              <div class="old" aria-label={`${t("Прежнее значение")} ${field.key}`}>
                                 <span class="old-key mono">{field.key}</span>
                                 <span class="old-value mono" class:faint={field.missing}>{fieldValue(i, field)}</span>
                                 {#if !field.missing && !isMark(field.key)}
@@ -323,14 +319,14 @@
                                       <IconButton
                                         icon={shown ? "eye-off" : "eye"}
                                         size="sm"
-                                        label={`${shown ? "Скрыть" : "Показать"} прежний ${field.key}`}
+                                        label={`${shown ? t("Скрыть") : t("Показать")} ${t("прежний")} ${field.key}`}
                                         onclick={() => toggleOld(i, change, field)}
                                       />
                                     {/if}
                                     <IconButton
                                       icon="copy"
                                       size="sm"
-                                      label={`Скопировать прежний ${field.key}`}
+                                      label={`${t("Скопировать прежний")} ${field.key}`}
                                       onclick={() => copyOld(change, field)}
                                     />
                                   </span>
@@ -344,7 +340,7 @@
                   {/each}
                 </div>
                 <p class="muted small">
-                  «Вернуть запись» меняет только эту запись. «Восстановить эту копию» возвращает всё хранилище целиком.
+                  {t("«Вернуть запись» меняет только эту запись. «Восстановить эту копию» возвращает всё хранилище целиком.")}
                 </p>
               {/if}
             </div>
@@ -354,8 +350,8 @@
             <Icon name="warning" size={18} color="var(--accent)" />
             <span>
               {damaged
-                ? "Повреждённый файл не удаляется: его можно отдать на проверку или открыть позже."
-                : "Текущая версия сохранится как новая копия, так что восстановление можно отменить."}
+                ? t("Повреждённый файл не удаляется: его можно отдать на проверку или открыть позже.")
+                : t("Текущая версия сохранится как новая копия, так что восстановление можно отменить.")}
             </span>
           </div>
 
@@ -365,9 +361,9 @@
 
           <div class="actions">
             <Button variant="primary" type="submit" icon="generate" disabled={!canRestore}>
-              {busy ? "Восстанавливаем…" : "Восстановить эту копию"}
+              {busy ? t("Восстанавливаем…") : t("Восстановить эту копию")}
             </Button>
-            <Button onclick={exportFile}>Сохранить как файл…</Button>
+            <Button onclick={exportFile}>{t("Сохранить как файл…")}</Button>
           </div>
         </form>
       {/if}

@@ -25,6 +25,7 @@
 </script>
 
 <script lang="ts">
+  import { t } from "../../lib/language.svelte";
   import { layout, openDetail } from "../../lib/layout.svelte";
   import { onDestroy } from "svelte";
   import { api, errorText, type EntryView } from "../../lib/api";
@@ -327,7 +328,7 @@
     try {
       await api.orderFavorites(ids);
       await loadEntries();
-      if (toast) showToast("Порядок избранного изменён");
+      if (toast) showToast(t("Порядок избранного изменён"));
     } catch (err) {
       showToast(errorText(err));
     } finally {
@@ -600,7 +601,7 @@
         else return;
       }
       await loadEntries();
-      showToast("Перемещено");
+      showToast(t("Перемещено"));
     } catch (err) {
       showToast(errorText(err));
     }
@@ -643,11 +644,11 @@
     class="resizer"
     role="separator"
     aria-orientation="vertical"
-    aria-label="Ширина списка записей"
+    aria-label={t("Ширина списка записей")}
     aria-valuemin={WIDTH.min}
     aria-valuemax={WIDTH.max}
     aria-valuenow={width}
-    title="Потяните, чтобы изменить ширину. Двойной щелчок — обычная ширина"
+    title={t("Потяните, чтобы изменить ширину. Двойной щелчок — обычная ширина")}
     tabindex="0"
     onpointerdown={startResize}
     ondblclick={resetWidth}
@@ -662,8 +663,8 @@
         bind:value={query}
         bind:this={search}
         onkeydown={onSearchKey}
-        placeholder="Поиск по названию и тегам"
-        aria-label="Поиск"
+        placeholder={t("Поиск по названию и тегам")}
+        aria-label={t("Поиск")}
         disabled={empty}
         spellcheck="false"
       />
@@ -687,14 +688,14 @@
     {#if tagsOverflow || tagsOpen}
       <div class="tools">
         <button type="button" class="link" aria-expanded={tagsOpen} onclick={() => (tagsOpen = !tagsOpen)}>
-          {tagsOpen ? "Свернуть теги" : `Все теги (${tagChips.length})`}
+          {tagsOpen ? t("Свернуть теги") : `${t("Все теги")} (${tagChips.length})`}
         </button>
       </div>
     {/if}
   </div>
 
   {#if favorites.length > 0}
-    <nav class="favorites" aria-label="Избранное">
+    <nav class="favorites" aria-label={t("Избранное")}>
       {#if favoritesLong || layout.narrow}
         <button
           type="button"
@@ -713,10 +714,10 @@
             ><Icon name="chevron" size={14} stroke={2} /></span
           >
           <Icon name="star" size={12} stroke={2} fill="currentColor" />
-          <span class="label">Избранное</span>
+          <span class="label">{t("Избранное")}</span>
         </button>
       {:else}
-        <div class="fav-head mono"><Icon name="star" size={12} stroke={2} fill="currentColor" />Избранное</div>
+        <div class="fav-head mono"><Icon name="star" size={12} stroke={2} fill="currentColor" />{t("Избранное")}</div>
       {/if}
       {#if !(layout.narrow && favoritesHidden)}
         <div class="fav-scroll scroll" class:open={favoritesOpen && !layout.narrow} bind:this={favBox}>
@@ -747,7 +748,7 @@
     </nav>
   {/if}
   <div class="list scroll" bind:this={list}>
-    <nav aria-label="Записи">
+    <nav aria-label={t("Записи")}>
       {#if groupKeys.length > 0}
         <!-- Кнопка висит поверх списка в правом верхнем углу: строки не занимает
              и при прокрутке остаётся на месте. Во время поиска разделы всегда
@@ -767,14 +768,14 @@
             }}
           >
             <Icon name="chevron" size={12} stroke={2} />
-            {allCollapsed ? "Развернуть все" : "Свернуть все"}
+            {allCollapsed ? t("Развернуть все") : t("Свернуть все")}
           </button>
         </div>
       {/if}
       {#if empty}
-        <p class="none">Записей пока нет</p>
+        <p class="none">{t("Записей пока нет")}</p>
       {:else if visible.length === 0}
-        <p class="none">Ничего не найдено</p>
+        <p class="none">{t("Ничего не найдено")}</p>
       {/if}
       {#each shown as row (row.key)}
         {#if row.kind === "group"}
@@ -844,7 +845,7 @@
   </div>
 
   <div class="bottom">
-    <Button variant="primary" size="sm" icon="plus" full onclick={() => go("new-entry")}>Новая запись</Button>
+    <Button variant="primary" size="sm" icon="plus" full onclick={() => go("new-entry")}>{t("Новая запись")}</Button>
   </div>
 </aside>
 

@@ -10,6 +10,7 @@
   import IconButton from "../lib/ui/IconButton.svelte";
   import Logo from "../lib/ui/Logo.svelte";
   import { currentSection, deleteEntry, loadEntries, vault } from "../lib/vault.svelte";
+  import { language, t as tr, type Translation } from "../lib/language.svelte";
 
   /// Запись, которую правим. `null` — новая запись.
   let { entry: entryProp }: { entry: EntryView | null } = $props();
@@ -30,7 +31,7 @@
     revealedValue: string | null;
   }
 
-  const TEMPLATES: { id: string; label: string; fields: [string, boolean][] }[] = [
+  const TEMPLATES: { id: string; label: Translation; fields: [string, boolean][] }[] = [
     { id: "server", label: "Сервер", fields: [["ssh", false], ["password", true]] },
     { id: "db", label: "База данных", fields: [["host", false], ["port", false], ["user", false], ["password", true]] },
     { id: "site", label: "Сайт", fields: [["url", false], ["login", false], ["password", true]] },
@@ -252,7 +253,7 @@
       // После сохранения справа — сама запись, а не список раздела.
       vault.selectedSection = null;
       await loadEntries();
-      showToast(entry ? "Изменения сохранены" : "Запись добавлена");
+      showToast(entry ? tr("Изменения сохранены") : tr("Запись добавлена"));
       go("main");
       return true;
     } catch (err) {
@@ -300,7 +301,7 @@
 
 <div class="screen">
   <header>
-    <Button variant="ghost" size="sm" icon="back" back onclick={leave}>Назад</Button>
+    <Button variant="ghost" size="sm" icon="back" back onclick={leave}>{tr("Назад")}</Button>
     <Logo size="sm" />
     <div class="file mono">
       <Icon name="lock" size={14} />
@@ -319,13 +320,13 @@
       <div class="scroll content">
         <div class="inner">
           <div class="heading">
-            <h1>{entry ? "Редактирование записи" : "Новая запись"}</h1>
+            <h1>{entry ? tr("Редактирование записи") : tr("Новая запись")}</h1>
             {#if entry}<p class="sub">{entry.title}</p>{/if}
           </div>
 
           {#if !entry}
             <div class="group">
-              <div class="label">Шаблон</div>
+              <div class="label">{tr("Шаблон")}</div>
               <div class="chips">
                 {#each TEMPLATES as t (t.id)}
                   <button
@@ -333,7 +334,7 @@
                     class="chip"
                     class:on={template === t.id}
                     aria-pressed={template === t.id}
-                    onclick={() => pickTemplate(t.id)}>{t.label}</button
+                    onclick={() => pickTemplate(t.id)}>{tr(t.label)}</button
                   >
                 {/each}
               </div>
@@ -342,11 +343,11 @@
 
           <div class="two">
             <div class="group">
-              <label for="path">Раздел</label>
+              <label for="path">{tr("Раздел")}</label>
               <input id="path" class="input mono" bind:value={path} placeholder="work / server" spellcheck="false" />
             </div>
             <div class="group">
-              <label for="title">Название</label>
+              <label for="title">{tr("Название")}</label>
               <!-- svelte-ignore a11y_autofocus -->
               <input
                 id="title"
@@ -358,7 +359,7 @@
           </div>
           {#if pathChips.length > 0}
             <div class="existing">
-              <span>Существующие:</span>
+              <span>{tr("Существующие:")}</span>
               {#each pathChips as p (p)}
                 <button type="button" class="path-chip mono" class:on={parsePath(path).join(" / ") === p} onclick={() => (path = p)}
                   >{p}</button
@@ -368,7 +369,7 @@
           {/if}
 
           <div class="group">
-            <div class="label">Поля</div>
+            <div class="label">{tr("Поля")}</div>
             <div class="fields">
               {#each rows as r (r.uid)}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -381,8 +382,8 @@
                   <button
                     type="button"
                     class="grip"
-                    aria-label={`Переместить поле ${r.key || "без названия"}`}
-                    title="Перетащите, чтобы поменять порядок. С клавиатуры — Alt+↑ и Alt+↓"
+                    aria-label={`${tr("Переместить поле")} ${r.key || tr("без названия")}`}
+                    title={tr("Перетащите, чтобы поменять порядок. С клавиатуры — Alt+↑ и Alt+↓")}
                     onpointerdown={(e) => startDrag(e, r)}
                     onkeydown={(e) => {
                       // На самой ручке поле переносят просто стрелки.
@@ -397,8 +398,8 @@
                     class="input key mono"
                     value={r.key}
                     oninput={(e) => setKey(r, e.currentTarget.value)}
-                    placeholder="ключ"
-                    aria-label="Ключ поля"
+                    placeholder={tr("ключ")}
+                    aria-label={tr("Ключ поля")}
                     spellcheck="false"
                   />
                   {#if r.value.includes("\n") && (!r.secret || r.shown)}
@@ -409,7 +410,7 @@
                       value={r.value}
                       oninput={(e) => setValue(r, e.currentTarget.value)}
                       rows={Math.min(8, r.value.split("\n").length)}
-                      aria-label={`Значение поля ${r.key || "без названия"}`}
+                      aria-label={`${tr("Значение поля")} ${r.key || tr("без названия")}`}
                       autocomplete="off"
                       spellcheck="false"
                     ></textarea>
@@ -419,18 +420,18 @@
                       type={r.secret && !r.shown ? "password" : "text"}
                       value={r.value}
                       oninput={(e) => setValue(r, e.currentTarget.value)}
-                      placeholder={r.keepFrom !== null ? "•••••••• (без изменений)" : "значение"}
-                      aria-label={`Значение поля ${r.key || "без названия"}`}
+                      placeholder={r.keepFrom !== null ? tr("•••••••• (без изменений)") : tr("значение")}
+                      aria-label={`${tr("Значение поля")} ${r.key || tr("без названия")}`}
                       autocomplete="off"
                       spellcheck="false"
                     />
                   {/if}
                   <div class="field-actions">
                     {#if r.secret}
-                      <IconButton icon="generate" label="Сгенерировать пароль" onclick={() => generate(r)} />
+                      <IconButton icon="generate" label={tr("Сгенерировать пароль")} onclick={() => generate(r)} />
                       <IconButton
                         icon={r.shown ? "eye-off" : "eye"}
-                        label={r.shown ? "Скрыть значение" : "Показать значение"}
+                        label={r.shown ? tr("Скрыть значение") : tr("Показать значение")}
                         onclick={() => toggleShown(r)}
                       />
                     {/if}
@@ -439,8 +440,8 @@
                       class="lock"
                       class:on={r.secret}
                       aria-pressed={r.secret}
-                      aria-label="Скрывать значение"
-                      title={isSecretName(r.key) ? "Поле с таким именем всегда скрыто" : "Скрывать значение"}
+                      aria-label={tr("Скрывать значение")}
+                      title={isSecretName(r.key) ? tr("Поле с таким именем всегда скрыто") : tr("Скрывать значение")}
                       disabled={isSecretName(r.key)}
                       onclick={() => {
                         r.secret = !r.secret;
@@ -451,7 +452,7 @@
                     </button>
                     <IconButton
                       icon="close"
-                      label="Удалить поле"
+                      label={tr("Удалить поле")}
                       onclick={() => (rows = rows.filter((x) => x.uid !== r.uid))}
                     />
                   </div>
@@ -461,13 +462,13 @@
             <div>
               <button type="button" class="add" onclick={() => rows.push(row("", "", false))}>
                 <Icon name="plus" stroke={2} />
-                Добавить поле
+                {tr("Добавить поле")}
               </button>
             </div>
           </div>
 
           <div class="group">
-            <label for="tags">Теги</label>
+            <label for="tags">{tr("Теги")}</label>
             <input
               id="tags"
               class="input mono"
@@ -479,25 +480,25 @@
             />
             {#if tagChips.length > 0}
               <div class="existing tag-hints">
-                <span>Существующие:</span>
+                <span>{tr("Существующие:")}</span>
                 {#each tagChips as t (t)}
-                  <button type="button" class="path-chip mono" title="Добавить тег" onclick={() => addTag(t)}>{t}</button>
+                  <button type="button" class="path-chip mono" title={tr("Добавить тег")} onclick={() => addTag(t)}>{t}</button>
                 {/each}
               </div>
             {/if}
-            <span class="note">Через запятую. В файле запишутся как [work], [server]</span>
+            <span class="note">{tr("Через запятую. В файле запишутся как [work], [server]")}</span>
           </div>
 
           <div>
             <button type="button" class="chip star" class:on={favorite} aria-pressed={favorite} onclick={() => (favorite = !favorite)}>
               <Icon name="star" fill={favorite ? "currentColor" : "none"} />
-              В избранном
+              {tr("В избранном")}
             </button>
           </div>
 
           <div class="group">
-            <label for="note">Заметка</label>
-            <textarea id="note" class="input" bind:value={note} placeholder="Необязательно" rows="3"></textarea>
+            <label for="note">{tr("Заметка")}</label>
+            <textarea id="note" class="input" bind:value={note} placeholder={tr("Необязательно")} rows="3"></textarea>
           </div>
         </div>
       </div>
@@ -506,15 +507,15 @@
         {#if error}
           <p class="error" role="alert"><Icon name="error" /><span>{error}</span></p>
         {:else}
-          <span class="note">После сохранения запись попадёт в {fileName}, файл будет зашифрован заново</span>
+          <span class="note">{tr("После сохранения запись попадёт в")} {fileName}, {tr("файл будет зашифрован заново")}</span>
         {/if}
         <div class="bar-actions">
           {#if entry}
-            <Button variant="ghost" icon="trash" onclick={() => (askDelete = true)}>Удалить запись</Button>
+            <Button variant="ghost" icon="trash" onclick={() => (askDelete = true)}>{tr("Удалить запись")}</Button>
           {/if}
-          <Button onclick={leave}>Отмена</Button>
+          <Button onclick={leave}>{tr("Отмена")}</Button>
           <Button variant="primary" type="submit" icon="check" disabled={!canSave}>
-            {busy ? "Сохраняем…" : entry ? "Сохранить" : "Сохранить запись"}
+            {busy ? tr("Сохраняем…") : entry ? tr("Сохранить") : tr("Сохранить запись")}
           </Button>
         </div>
       </div>
@@ -523,20 +524,20 @@
   </div>
 </div>
 
-<ConfirmDialog open={askLeave} title="Сохранить изменения?" oncancel={() => (askLeave = false)}>
-  {entry ? `Вы изменили запись «${entry.title}».` : "Вы начали новую запись."} Если выйти без сохранения, правки пропадут.
+<ConfirmDialog open={askLeave} title={tr("Сохранить изменения?")} oncancel={() => (askLeave = false)}>
+  {entry ? `${tr("Вы изменили запись")} «${entry.title}».` : tr("Вы начали новую запись.")} {tr("Если выйти без сохранения, правки пропадут.")}
   {#snippet actions()}
     <div class="spread">
-      <button type="button" class="discard" onclick={() => go("main")}>Не сохранять</button>
+      <button type="button" class="discard" onclick={() => go("main")}>{tr("Не сохранять")}</button>
       <div class="bar-actions">
-        <Button autofocus onclick={() => (askLeave = false)}>Отмена</Button>
+        <Button autofocus onclick={() => (askLeave = false)}>{tr("Отмена")}</Button>
         <Button
           variant="primary"
           disabled={!canSave}
           onclick={async () => {
             askLeave = false;
             await save();
-          }}>Сохранить</Button
+          }}>{tr("Сохранить")}</Button
         >
       </div>
     </div>
@@ -546,16 +547,16 @@
 {#if entry}
   <ConfirmDialog
     open={askDelete}
-    title={`Удалить «${entry.title}»?`}
+    title={language.current === "en" ? `${tr("Удалить запись?")} ${entry.title}` : `Удалить «${entry.title}»?`}
     icon="trash"
     tone="danger"
     oncancel={() => (askDelete = false)}
   >
-    Запись исчезнет из {fileName}.
-    {#if app.settings.backupsEnabled}Перед удалением создаётся резервная копия, из неё запись можно вернуть.{/if}
+    {tr("Запись исчезнет из")} {fileName}.
+    {#if app.settings.backupsEnabled}{tr("Перед удалением создаётся резервная копия, из неё запись можно вернуть.")}{/if}
     {#snippet actions()}
-      <Button autofocus onclick={() => (askDelete = false)}>Отмена</Button>
-      <Button variant="danger" icon="trash" onclick={confirmDelete}>Удалить</Button>
+      <Button autofocus onclick={() => (askDelete = false)}>{tr("Отмена")}</Button>
+      <Button variant="danger" icon="trash" onclick={confirmDelete}>{tr("Удалить")}</Button>
     {/snippet}
   </ConfirmDialog>
 {/if}

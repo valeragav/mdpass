@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { t } from "../language.svelte";
 
   interface Props {
     id: string;
@@ -39,7 +40,7 @@
   <button
     type="button"
     class="eye"
-    aria-label={shown ? "Скрыть пароль" : "Показать пароль"}
+    aria-label={shown ? t("Скрыть пароль") : t("Показать пароль")}
     onclick={() => (shown = !shown)}
   >
     <Icon name={shown ? "eye-off" : "eye"} size={18} />

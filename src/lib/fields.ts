@@ -5,6 +5,7 @@ import { isNavKey, keyNav, scrollToCursor } from "./keys.svelte";
 import { app } from "./nav.svelte";
 import { showToast } from "./toast.svelte";
 import { revealKey, toggleReveal, vault } from "./vault.svelte";
+import { t } from "./language.svelte";
 
 export const MASK = "••••••••••••";
 
@@ -34,13 +35,13 @@ export async function copyField(entry: EntryView, index: number) {
   try {
     await api.copyField(entry.id, index);
     const clear = app.settings.clipboardClearSeconds;
-    const after = clear > 0 ? ` · буфер очистится через ${clear} с` : "";
+    const after = clear > 0 ? ` · ${t("буфер очистится через")} ${clear} ${t("с")}` : "";
     // Поле ssh Rust копирует готовой командой «ssh user@host».
     const what = field.secret
-      ? "Секрет скопирован"
+      ? t("Секрет скопирован")
       : field.key.toLowerCase() === "ssh"
-        ? "Скопирована команда ssh"
-        : `Скопировано: ${field.key}`;
+        ? t("Скопирована команда ssh")
+        : `${t("Скопировано:")} ${field.key}`;
     showToast(what + after);
   } catch (err) {
     showToast(errorText(err));

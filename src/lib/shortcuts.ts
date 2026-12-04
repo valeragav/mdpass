@@ -1,13 +1,14 @@
 // Все горячие клавиши приложения для вкладки настроек. Те же, что в docs/guide.md.
 // `keys` — равноценные варианты, в варианте клавиши через «+»: ["Ctrl+C", "Enter"].
+import { t, type Translation } from "./language.svelte";
 
 export interface Shortcut {
   keys: string[];
-  what: string;
+  what: Translation;
 }
 
 export interface ShortcutGroup {
-  title: string;
+  title: Translation;
   items: Shortcut[];
 }
 
@@ -61,5 +62,6 @@ export const SHORTCUTS: ShortcutGroup[] = [
 export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function keyLabel(key: string): string {
+  if (key === "Пробел") return t("Пробел");
   return IS_MAC ? key.replace(/^Ctrl\+/, "⌘").replace(/^Alt\+/, "⌥") : key;
 }

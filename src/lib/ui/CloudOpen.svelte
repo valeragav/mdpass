@@ -8,6 +8,7 @@
   import Button from "./Button.svelte";
   import CloudConnect from "./CloudConnect.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import { t } from "../language.svelte";
 
   interface Props {
     open: boolean;
@@ -80,26 +81,26 @@
 
 <ConfirmDialog
   open={open && step === "connect"}
-  title="Подключить облако"
+  title={t("Подключить облако")}
   icon="lock"
   oncancel={onclose}
 >
   <CloudConnect ondone={list} />
   {#snippet actions()}
-    <Button onclick={onclose}>Отмена</Button>
+    <Button onclick={onclose}>{t("Отмена")}</Button>
   {/snippet}
 </ConfirmDialog>
 
-<ConfirmDialog open={open && step === "list"} title="Открыть из облака" icon="lock" oncancel={onclose}>
+<ConfirmDialog open={open && step === "list"} title={t("Открыть из облака")} icon="lock" oncancel={onclose}>
   {#if error}
     <p class="error">{error}</p>
   {/if}
   {#if names === null && !error}
-    <p>Смотрим, что лежит в служебной папке приложения…</p>
+    <p>{t("Смотрим, что лежит в служебной папке приложения…")}</p>
   {:else if names && names.length === 0}
-    <p>В служебной папке приложения хранилищ нет. Включите синхронизацию на устройстве, где хранилище уже есть.</p>
+    <p>{t("В служебной папке приложения хранилищ нет. Включите синхронизацию на устройстве, где хранилище уже есть.")}</p>
   {:else if names}
-    <p>Выберите хранилище. Его копия ляжет на это устройство и будет синхронизироваться с облаком.</p>
+    <p>{t("Выберите хранилище. Его копия ляжет на это устройство и будет синхронизироваться с облаком.")}</p>
     <ul class="names">
       {#each names as name (name)}
         <li><Button full disabled={busy} onclick={() => choose(name)}>{name}</Button></li>
@@ -107,7 +108,7 @@
     </ul>
   {/if}
   {#snippet actions()}
-    <Button onclick={onclose}>Отмена</Button>
+    <Button onclick={onclose}>{t("Отмена")}</Button>
   {/snippet}
 </ConfirmDialog>
 

@@ -11,6 +11,7 @@
   import Icon from "../lib/ui/Icon.svelte";
   import Logo from "../lib/ui/Logo.svelte";
   import { loadEntries } from "../lib/vault.svelte";
+  import { language, t, type Translation } from "../lib/language.svelte";
 
   const fromWelcome = app.importFrom === "welcome";
 
@@ -67,20 +68,20 @@
     switch (issue.kind) {
       case "legacyTags":
         return {
-          title: "Ключ teg станет tags",
-          text: `Найден в ${n} ${plural(n, ["записи", "записях", "записях"])}: ${quoted(issue.titles)}. Теги разберём из квадратных скобок.`,
+          title: t("Ключ teg станет tags"),
+          text: `${t("Найден в")} ${n} ${language.current === "en" ? (n === 1 ? "entry" : "entries") : plural(n, ["записи", "записях", "записях"])}: ${quoted(issue.titles)}. ${t("Теги разберём из квадратных скобок.")}`,
         };
       case "duplicateNotes":
         return {
-          title: `Повторяющиеся заметки в ${quoted(issue.titles)}`,
-          text: "Заметки note1, note2… совпадают. Останется одна заметка note.",
+          title: `${t("Повторяющиеся заметки в")} ${quoted(issue.titles)}`,
+          text: t("Заметки note1, note2… совпадают. Останется одна заметка note."),
         };
       case "emptySections":
-        return { title: "Пустые разделы", text: `Пропустим ${quoted(issue.titles)}: в них нет полей. Ничего не потеряется.` };
+        return { title: t("Пустые разделы"), text: `${t("Пропустим")} ${quoted(issue.titles)}: ${t("в них нет полей. Ничего не потеряется.")}` };
       case "missingSpace":
         return {
-          title: "Нет пробела после двоеточия",
-          text: `В ${quoted(issue.titles)} строки записаны слитно. Значения распознаны верно, пробел добавим.`,
+          title: t("Нет пробела после двоеточия"),
+          text: `${language.current === "en" ? "In" : "В"} ${quoted(issue.titles)} ${t("строки записаны слитно. Значения распознаны верно, пробел добавим.")}`,
         };
     }
   }
@@ -111,7 +112,7 @@
     try {
       const count = await api.runImport(source.path, fixes);
       await loadEntries();
-      showToast(`Импортировано ${count} ${plural(count, ["запись", "записи", "записей"])}`);
+      showToast(`${t("Импортировано")} ${count} ${language.current === "en" ? (count === 1 ? t("запись") : t("записи")) : plural(count, ["запись", "записи", "записей"])}`);
       if (IS_MOBILE) askForget = true;
       else askDelete = true;
     } catch (err) {
@@ -125,7 +126,7 @@
     if (!source) return;
     try {
       await api.deleteImportSource(source.path);
-      showToast("Исходный файл удалён");
+      showToast(t("Исходный файл удалён"));
     } catch (err) {
       showToast(errorText(err));
     }
@@ -139,7 +140,7 @@
           [preview.sections, ["раздел", "раздела", "разделов"]],
           [preview.fields, ["поле", "поля", "полей"]],
           [preview.tags, ["тег", "тега", "тегов"]],
-        ] as [number, [string, string, string]][]
+        ] as [number, [Translation, Translation, Translation]][]
       : [],
   );
 </script>
@@ -147,15 +148,15 @@
 <div class="screen">
   <header>
     <Logo size="sm" />
-    {#if fromWelcome}<span class="step mono">Шаг 2 из 2</span>{/if}
+    {#if fromWelcome}<span class="step mono">{t("Шаг 2 из 2")}</span>{/if}
   </header>
 
   <div class="body">
     <div class="main scroll">
       <div class="inner">
         <div class="title">
-          <h1>Импорт из Markdown</h1>
-          <FileChip label={source?.display ?? "Файл не выбран"} onpick={pick} pickLabel="Выбрать файл" />
+          <h1>{t("Импорт из Markdown")}</h1>
+          <FileChip label={source?.display ?? t("Файл не выбран")} onpick={pick} pickLabel={t("Выбрать файл")} />
         </div>
 
         {#if error}
@@ -164,15 +165,15 @@
 
         {#if !source}
           <div class="empty">
-            <p class="muted">Выберите открытый .md-файл с паролями. Он не изменится.</p>
-            <Button variant="primary" icon="import" onclick={pick}>Выбрать файл</Button>
+            <p class="muted">{t("Выберите открытый .md-файл с паролями. Он не изменится.")}</p>
+            <Button variant="primary" icon="import" onclick={pick}>{t("Выбрать файл")}</Button>
           </div>
         {:else if preview}
           <div class="tiles">
             {#each tiles as [n, words] (words[0])}
               <div class="tile">
                 <div class="n mono">{n}</div>
-                <div class="muted">{plural(n, words)}</div>
+                <div class="muted">{language.current === "en" ? t(n === 1 ? words[0] : words[2]) : plural(n, words)}</div>
               </div>
             {/each}
           </div>
@@ -180,8 +181,8 @@
           {#if preview.issues.length > 0}
             <div class="group">
               <div class="group-head">
-                <span class="label">Что нашли в файле</span>
-                <span class="muted">Исправим автоматически: {fixCount} из {preview.issues.length}</span>
+                <span class="label">{t("Что нашли в файле")}</span>
+                <span class="muted">{t("Исправим автоматически:")} {fixCount} {t("из")} {preview.issues.length}</span>
               </div>
               <div class="issues">
                 {#each preview.issues as issue (issue.kind)}
@@ -197,14 +198,14 @@
               </div>
             </div>
           {:else}
-            <p class="muted">Файл в порядке: исправлять ничего не нужно.</p>
+            <p class="muted">{t("Файл в порядке: исправлять ничего не нужно.")}</p>
           {/if}
         {/if}
       </div>
     </div>
 
     <aside>
-      <div class="aside-head mono">Как это будет в хранилище</div>
+      <div class="aside-head mono">{t("Как это будет в хранилище")}</div>
       <div class="tree scroll">
         {#each tree as row (row.key)}
           <div class="row mono" style:padding-left="{row.depth * 16}px">
@@ -217,15 +218,15 @@
   </div>
 
   <div class="bar">
-    <span class="note">Исходный файл не изменится. После импорта лучше удалить его: пароли в нём лежат открытым текстом.</span>
+    <span class="note">{t("Исходный файл не изменится. После импорта лучше удалить его: пароли в нём лежат открытым текстом.")}</span>
     <div class="actions">
-      <Button back onclick={() => go("main")}>{fromWelcome ? "Пропустить" : "Назад"}</Button>
+      <Button back onclick={() => go("main")}>{fromWelcome ? t("Пропустить") : t("Назад")}</Button>
       <Button variant="primary" icon="import" disabled={!preview || preview.entries === 0 || busy} onclick={runImport}>
         {busy
-          ? "Импортируем…"
+          ? t("Импортируем…")
           : preview
-            ? `Импортировать ${preview.entries} ${plural(preview.entries, ["запись", "записи", "записей"])}`
-            : "Импортировать"}
+            ? `${t("Импортировать")} ${preview.entries} ${language.current === "en" ? (preview.entries === 1 ? t("запись") : t("записи")) : plural(preview.entries, ["запись", "записи", "записей"])}`
+            : t("Импортировать")}
       </Button>
     </div>
   </div>
@@ -233,19 +234,18 @@
 
 <!-- Телефон: приложение работало с копией файла и уже удалило её. Сам файл удалить
      из приложения нельзя. -->
-<ConfirmDialog open={askForget} title="Удалите исходный файл" icon="warning" oncancel={() => go("main")}>
-  Записи уже в хранилище. В {source?.name} пароли лежат открытым текстом: удалите его в приложении «Файлы».
+<ConfirmDialog open={askForget} title={t("Удалите исходный файл")} icon="warning" oncancel={() => go("main")}>
+  {t("Записи уже в хранилище. В")} {source?.name} {t("пароли лежат открытым текстом: удалите его в приложении «Файлы».")}
   {#snippet actions()}
-    <Button autofocus variant="primary" onclick={() => go("main")}>Понятно</Button>
+    <Button autofocus variant="primary" onclick={() => go("main")}>{t("Понятно")}</Button>
   {/snippet}
 </ConfirmDialog>
 
-<ConfirmDialog open={askDelete} title="Удалить исходный файл?" icon="trash" tone="danger" oncancel={() => go("main")}>
-  Записи уже в хранилище. В {source?.name} пароли лежат открытым текстом: его лучше удалить. Файл удалится сразу, без
-  корзины.
+<ConfirmDialog open={askDelete} title={t("Удалить исходный файл?")} icon="trash" tone="danger" oncancel={() => go("main")}>
+  {t("Записи уже в хранилище. В")} {source?.name} {t("пароли лежат открытым текстом: его лучше удалить. Файл удалится сразу, без корзины.")}
   {#snippet actions()}
-    <Button autofocus onclick={() => go("main")}>Оставить</Button>
-    <Button variant="danger" icon="trash" onclick={deleteSource}>Удалить файл</Button>
+    <Button autofocus onclick={() => go("main")}>{t("Оставить")}</Button>
+    <Button variant="danger" icon="trash" onclick={deleteSource}>{t("Удалить файл")}</Button>
   {/snippet}
 </ConfirmDialog>
 

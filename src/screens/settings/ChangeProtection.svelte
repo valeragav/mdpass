@@ -7,6 +7,7 @@
   import ConfirmDialog from "../../lib/ui/ConfirmDialog.svelte";
   import PasswordInput from "../../lib/ui/PasswordInput.svelte";
   import ProtectionPicker, { PROTECTION_LABEL, type Protection } from "../../lib/ui/ProtectionPicker.svelte";
+  import { t } from "../../lib/language.svelte";
 
   let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
@@ -54,19 +55,19 @@
       const changed = await api.changeProtection(encryptedNow ? current : null, encryptNext ? next : null, protection);
       app.protection = changed.protection;
       app.vault = changed.vault;
-      const what = encryptNext ? `${PROTECTION_LABEL[protection]}: файл зашифрован заново` : "Шифрование выключено";
-      showToast(changed.vault.name !== before ? `${what}, файл теперь ${changed.vault.name}` : what);
+      const what = encryptNext ? `${t(PROTECTION_LABEL[protection])}: ${t("файл зашифрован заново")}` : t("Шифрование выключено");
+      showToast(changed.vault.name !== before ? `${what}, ${t("файл теперь")} ${changed.vault.name}` : what);
       close();
     } catch (err) {
       wrongCurrent = isCommandError(err) && (err.kind === "wrongPassphrase" || err.kind === "tooSoon");
-      error = wrongCurrent ? "Текущий мастер-пароль неверный. Попробуйте через 3 секунды" : errorText(err);
+      error = wrongCurrent ? t("Текущий мастер-пароль неверный. Попробуйте через 3 секунды") : errorText(err);
     } finally {
       busy = false;
     }
   }
 </script>
 
-<ConfirmDialog {open} title="Защита файла" icon="lock" oncancel={close}>
+<ConfirmDialog {open} title={t("Защита файла")} icon="lock" oncancel={close}>
   <form
     class="form"
     onsubmit={(e) => {
@@ -78,22 +79,22 @@
 
     {#if encryptedNow}
       <div class="field">
-        <label for="cp-current">Текущий мастер-пароль</label>
+        <label for="cp-current">{t("Текущий мастер-пароль")}</label>
         <PasswordInput id="cp-current" bind:value={current} invalid={wrongCurrent} autofocus />
       </div>
     {/if}
 
     {#if encryptNext}
       <div class="field">
-        <label for="cp-new">{encryptedNow ? "Новый мастер-пароль" : "Мастер-пароль"}</label>
-        <PasswordInput id="cp-new" bind:value={next} placeholder={`Не короче ${minLength} символов`} />
-        {#if next}<span class="note">Надёжность пароля: {meter.label.toLowerCase() || "—"}</span>{/if}
-        {#if encryptedNow}<span class="note">Можно ввести тот же пароль, чтобы сменить только силу шифрования.</span>{/if}
+        <label for="cp-new">{encryptedNow ? t("Новый мастер-пароль") : t("Мастер-пароль")}</label>
+        <PasswordInput id="cp-new" bind:value={next} placeholder={`${t("Не короче")} ${minLength} ${t("символов")}`} />
+        {#if next}<span class="note">{t("Надёжность пароля:")} {meter.label ? t(meter.label).toLowerCase() : "—"}</span>{/if}
+        {#if encryptedNow}<span class="note">{t("Можно ввести тот же пароль, чтобы сменить только силу шифрования.")}</span>{/if}
       </div>
       <div class="field">
-        <label for="cp-repeat">Повторите пароль</label>
+        <label for="cp-repeat">{t("Повторите пароль")}</label>
         <PasswordInput id="cp-repeat" bind:value={repeat} invalid={mismatch} />
-        {#if mismatch}<span class="note bad">Пароли не совпадают</span>{/if}
+        {#if mismatch}<span class="note bad">{t("Пароли не совпадают")}</span>{/if}
       </div>
     {/if}
 
@@ -101,9 +102,9 @@
     <button type="submit" hidden aria-hidden="true"></button>
   </form>
   {#snippet actions()}
-    <Button onclick={close}>Отмена</Button>
+    <Button onclick={close}>{t("Отмена")}</Button>
     <Button variant={encryptNext ? "primary" : "danger"} disabled={!canSave} onclick={save}>
-      {busy ? "Сохраняем…" : encryptNext ? "Сохранить" : "Выключить шифрование"}
+      {busy ? t("Сохраняем…") : encryptNext ? t("Сохранить") : t("Выключить шифрование")}
     </Button>
   {/snippet}
 </ConfirmDialog>

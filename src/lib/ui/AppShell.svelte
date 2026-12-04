@@ -6,7 +6,9 @@
   import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
   import IconButton from "./IconButton.svelte";
+  import SyncIndicator from "./SyncIndicator.svelte";
   import Logo from "./Logo.svelte";
+  import { t } from "../language.svelte";
 
   interface Props {
     /// Текст справа в подвале, например «12 записей».
@@ -24,15 +26,15 @@
       <Icon name={app.protection === "none" ? "unlock" : "lock"} size={14} />
       <span>{app.vault?.name}</span>
       <span class="dot">·</span>
-      <span>{app.protection === "none" ? "без шифрования" : app.protection === "weak" ? "слабое шифрование" : "зашифровано"}</span>
+      <span>{app.protection === "none" ? t("без шифрования") : app.protection === "weak" ? t("слабое шифрование") : t("зашифровано")}</span>
     </div>
     <div class="actions">
       {#if layout.narrow}
-        <IconButton icon="lock" label="Заблокировать" bordered size="sm" onclick={lockVault} />
+        <IconButton icon="lock" label={t("Заблокировать")} bordered size="sm" onclick={lockVault} />
       {:else}
-        <Button size="sm" icon="lock" onclick={lockVault}>Заблокировать</Button>
+        <Button size="sm" icon="lock" onclick={lockVault}>{t("Заблокировать")}</Button>
       {/if}
-      <IconButton icon="settings" label="Настройки" bordered size="sm" onclick={() => go("settings")} />
+      <IconButton icon="settings" label={t("Настройки")} bordered size="sm" onclick={() => go("settings")} />
     </div>
   </header>
 
@@ -44,13 +46,16 @@
   <footer class="mono">
     <div class="left">
       <Icon name="lock-memory" size={14} />
-      <span>{app.protection === "none" ? "Файл не зашифрован" : "Расшифровано только в памяти"}</span>
+      <span>{app.protection === "none" ? t("Файл не зашифрован") : t("Расшифровано только в памяти")}</span>
       <span class="dot">·</span>
       <span>{status}</span>
     </div>
-    <span>
-      {app.settings.autoLockMinutes > 0 ? `автоблокировка через ${app.settings.autoLockMinutes} мин` : "автоблокировка выключена"}
-    </span>
+    <div class="right">
+      <SyncIndicator />
+      <span>
+        {app.settings.autoLockMinutes > 0 ? `${t("автоблокировка через")} ${app.settings.autoLockMinutes} ${t("мин")}` : t("автоблокировка выключена")}
+      </span>
+    </div>
   </footer>
   {/if}
 </div>
@@ -127,6 +132,13 @@
     font-size: 12px;
     color: var(--text-subtle);
     white-space: nowrap;
+  }
+
+  .right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
   }
 
   .left {

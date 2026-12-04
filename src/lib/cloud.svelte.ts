@@ -1,6 +1,7 @@
 // Синхронизация с облаком: что знает интерфейс. Сама синхронизация идёт в Rust,
 // в фоне; сюда приходит только её состояние.
 import { api, type CloudView, type SyncStatus } from "./api";
+import { language, t } from "./language.svelte";
 
 export const cloud = $state<{ view: CloudView | null }>({ view: null });
 
@@ -20,18 +21,18 @@ export function setSyncStatus(status: SyncStatus) {
 export function statusText(status: SyncStatus): string {
   switch (status.kind) {
     case "idle":
-      return "Ждёт синхронизации";
+      return t("Ждёт синхронизации");
     case "syncing":
-      return "Синхронизация…";
+      return t("Синхронизация…");
     case "synced": {
-      const time = new Date(status.atMs).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-      return `Синхронизировано в ${time}`;
+      const time = new Date(status.atMs).toLocaleTimeString(language.current === "en" ? "en-US" : "ru-RU", { hour: "2-digit", minute: "2-digit" });
+      return `${t("Синхронизировано в")} ${time}`;
     }
     case "offline":
-      return "Нет связи с облаком. Изменения сохранены на устройстве и уйдут, когда связь появится";
+      return t("Нет связи с облаком. Изменения сохранены на устройстве и уйдут, когда связь появится");
     case "needsLogin":
-      return "Вход в облако истёк: выйдите и подключите его заново";
+      return t("Вход в облако истёк: выйдите и подключите его заново");
     case "failed":
-      return status.message;
+      return language.current === "en" ? `${t("Ошибка синхронизации")}: ${status.message}` : status.message;
   }
 }

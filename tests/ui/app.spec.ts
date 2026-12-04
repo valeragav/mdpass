@@ -11,6 +11,44 @@ async function unlock(page: Page) {
 
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Записи" });
 
+test("язык интерфейса переключается, сохраняется после перезагрузки и возвращается на русский", async ({ page }) => {
+  await unlock(page);
+  await page.getByRole("button", { name: "Настройки" }).click();
+  await page.getByRole("button", { name: "Внешний вид" }).click();
+  await expect(page.getByRole("group", { name: "Язык интерфейса" }).getByRole("button", { name: "Русский" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("group", { name: "Язык интерфейса" }).getByRole("button", { name: "English" }).click();
+  await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.getByLabel("Master password").fill("password1");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByRole("navigation", { name: "Entries" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "web-01 (прод)" })).toBeVisible();
+  await page.getByRole("button", { name: "Copy ssh" }).click();
+  await expect(page.getByRole("status")).toContainText("ssh command copied");
+  await page.getByRole("button", { name: "Delete entry" }).click();
+  await expect(page.getByRole("dialog", { name: /Delete entry/ })).toBeVisible();
+  await page.getByRole("dialog", { name: /Delete entry/ }).getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Appearance" }).click();
+  await expect(page.getByRole("group", { name: "Theme" }).getByRole("button", { name: "Dark" })).toBeVisible();
+  await page.getByRole("button", { name: "File and backups" }).click();
+  await page.getByRole("button", { name: "Rename…" }).click();
+  await expect(page.getByRole("dialog", { name: "Rename vault" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Rename vault" }).getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Open backups" }).click();
+  await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
+  await expect(page.locator(".date").first()).toContainText("Oct");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Appearance" }).click();
+  await page.getByRole("group", { name: "Interface language" }).getByRole("button", { name: "Русский" }).click();
+  await expect(page.getByRole("heading", { name: "Внешний вид" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+});
+
 test("неверный пароль показывает паузу перед следующей попыткой", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Мастер-пароль").fill("не тот");
@@ -884,6 +922,10 @@ test("Яндекс Диск подключается токеном, и хран
 
   await page.getByRole("button", { name: "Синхронизировать", exact: true }).click();
   await expect(page.getByText("Синхронизировано в 12:30")).toBeVisible();
+  await page.getByRole("button", { name: "Назад" }).click();
+  await expect(page.locator("footer")).toContainText("Синхронизировано в 12:30");
+  await page.getByRole("button", { name: "Настройки" }).click();
+  await page.getByRole("button", { name: "Облако" }).click();
   await page.getByRole("button", { name: "Отключить" }).click();
   await expect(page.getByRole("button", { name: "Синхронизировать", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Выйти" }).click();

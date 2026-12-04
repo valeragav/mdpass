@@ -9,6 +9,7 @@
   import Logo from "../lib/ui/Logo.svelte";
   import PasswordInput from "../lib/ui/PasswordInput.svelte";
   import RecentVaults from "../lib/ui/RecentVaults.svelte";
+  import { t, language } from "../lib/language.svelte";
 
   let password = $state("");
   let busy = $state(false);
@@ -69,26 +70,26 @@
   <Logo size="lg" vertical />
 
   <form class="card" onsubmit={submit}>
-    <FileChip label={app.vault?.name ?? "Файл не выбран"} onpick={pickFile} />
+    <FileChip label={app.vault?.name ?? t("Файл не выбран")} onpick={pickFile} />
     {#if missing}
       <p class="error" role="alert">
         <Icon name="error" />
-        <span>Файл не найден: {app.vault?.display}. Выберите другой файл.</span>
+        <span>{t("Файл не найден:")} {app.vault?.display}. {t("Выберите другой файл.")}</span>
       </p>
     {/if}
 
     {#if plain}
       <p class="plain-note">
         <Icon name="warning" color="var(--danger)" />
-        <span>Хранилище без шифрования: пароль не нужен, файл может прочитать любой.</span>
+        <span>{t("Хранилище без шифрования: пароль не нужен, файл может прочитать любой.")}</span>
       </p>
     {:else}
     <div class="field">
-      <label for="master">Мастер-пароль</label>
+      <label for="master">{t("Мастер-пароль")}</label>
       <PasswordInput
         id="master"
         bind:value={password}
-        placeholder="Введите мастер-пароль"
+        placeholder={t("Введите мастер-пароль")}
         invalid={wrong}
         describedby={wrong ? "unlock-error" : undefined}
         autofocus
@@ -97,10 +98,10 @@
         <p id="unlock-error" class="error" role="alert">
           <Icon name="error" />
           <span>
-            Неверный мастер-пароль.
+            {t("Неверный мастер-пароль.")}
             {#if retryLeft > 0}
-              Следующая попытка через {retryLeft}
-              {plural(retryLeft, ["секунду", "секунды", "секунд"])}.
+              {t("Следующая попытка через")} {retryLeft}
+              {language.current === "en" ? (retryLeft === 1 ? "second" : "seconds") : plural(retryLeft, ["секунду", "секунды", "секунд"])}.
             {/if}
           </span>
         </p>
@@ -112,19 +113,19 @@
     {/if}
 
     <Button variant="primary" type="submit" icon="unlock" full disabled={!canSubmit}>
-      {busy ? "Проверяем…" : plain ? "Открыть" : "Разблокировать"}
+      {busy ? t("Проверяем…") : plain ? t("Открыть") : t("Разблокировать")}
     </Button>
-    <Button variant="ghost" size="sm" full onclick={() => go("welcome")}>Создать новое хранилище</Button>
+    <Button variant="ghost" size="sm" full onclick={() => go("welcome")}>{t("Создать новое хранилище")}</Button>
   </form>
 
   <RecentVaults onpick={switchTo} />
 
   <p class="hint">
     {#if wrong}
-      Мастер-пароль нельзя восстановить. Если он утерян, данные из файла не вернуть
+      {t("Мастер-пароль нельзя восстановить. Если он утерян, данные из файла не вернуть")}
     {:else}
-      Файл расшифровывается только в памяти{app.settings.autoLockMinutes > 0
-        ? ` и блокируется автоматически через ${app.settings.autoLockMinutes} ${plural(app.settings.autoLockMinutes, ["минуту", "минуты", "минут"])} бездействия`
+      {t("Файл расшифровывается только в памяти")}{app.settings.autoLockMinutes > 0
+        ? ` ${t("и блокируется автоматически через")} ${app.settings.autoLockMinutes} ${language.current === "en" ? (app.settings.autoLockMinutes === 1 ? t("минуту") : t("минуты")) : plural(app.settings.autoLockMinutes, ["минуту", "минуты", "минут"])} ${t("бездействия")}`
         : ""}
     {/if}
   </p>

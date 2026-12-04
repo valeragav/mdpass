@@ -2,6 +2,7 @@
   import type { EntryView } from "../../lib/api";
   import { copyField, MASK, pickField, revealField, shownValue } from "../../lib/fields";
   import IconButton from "../../lib/ui/IconButton.svelte";
+  import { t } from "../../lib/language.svelte";
 
   interface Props {
     entry: EntryView;
@@ -26,11 +27,11 @@
     {#if field.secret}
       <IconButton
         icon={value === null ? "eye" : "eye-off"}
-        label={value === null ? `Показать ${field.key}` : `Скрыть ${field.key}`}
+        label={value === null ? `${t("Показать")} ${field.key}` : `${t("Скрыть")} ${field.key}`}
         onclick={() => revealField(entry, index)}
       />
     {/if}
-    <IconButton icon="copy" label={`Скопировать ${field.key}`} onclick={() => copyField(entry, index)} />
+    <IconButton icon="copy" label={`${t("Скопировать")} ${field.key}`} onclick={() => copyField(entry, index)} />
   </div>
 </div>
 

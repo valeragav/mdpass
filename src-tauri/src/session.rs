@@ -70,7 +70,7 @@ impl Session {
         let minutes = self.config.auto_lock_minutes;
         self.vault.is_some()
             && minutes > 0
-            && now.duration_since(self.last_activity).unwrap_or_default()
+            && now.duration_since(self.last_activity).unwrap_or(Duration::MAX)
                 >= Duration::from_secs(u64::from(minutes) * 60)
     }
 
@@ -155,6 +155,18 @@ mod tests {
 
         session.touch(start + Duration::from_secs(200));
         assert!(!session.idle_expired(start + Duration::from_secs(300)));
+    }
+
+    #[test]
+    fn idle_lock_fires_when_clock_moves_back() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut session = unlocked_session(&dir);
+        let now = SystemTime::now();
+        session.touch(now + Duration::from_secs(60));
+        session.config.auto_lock_minutes = 5;
+        assert!(session.idle_expired(now));
+        session.config.auto_lock_minutes = 0;
+        assert!(!session.idle_expired(now));
     }
 
     #[test]

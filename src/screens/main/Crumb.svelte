@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../../lib/language.svelte";
   import { vault } from "../../lib/vault.svelte";
 
   interface Props {
@@ -9,7 +10,7 @@
   let { path }: Props = $props();
 </script>
 
-<nav class="crumb mono" aria-label="Путь">
+<nav class="crumb mono" aria-label={t("Путь")}>
   {#each path as part, i (i)}
     {#if i > 0}<span aria-hidden="true">{" / "}</span>{/if}
     <button type="button" onclick={() => (vault.selectedSection = path.slice(0, i + 1))}>{part}</button>

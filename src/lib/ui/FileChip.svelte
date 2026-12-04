@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { t } from "../language.svelte";
 
   interface Props {
     label: string;
@@ -8,14 +9,14 @@
     pickLabel?: string;
   }
 
-  let { label, onpick, pickLabel = "Выбрать другой файл" }: Props = $props();
+  let { label, onpick, pickLabel = t("Выбрать другой файл") }: Props = $props();
 </script>
 
 {#if onpick}
   <button type="button" class="chip pickable mono" onclick={onpick} title={pickLabel}>
     <Icon name="file" />
     <span class="label">{label}</span>
-    <span class="action">Сменить</span>
+    <span class="action">{t("Сменить")}</span>
   </button>
 {:else}
   <div class="chip mono">

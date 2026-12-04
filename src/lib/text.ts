@@ -14,7 +14,7 @@ const MIN_MASTER_LENGTH = 8;
 export const minMasterLength = (protection: "strong" | "weak" | "none") => (protection === "weak" ? 4 : MIN_MASTER_LENGTH);
 
 /// Надёжность пароля от 0 до 4, как на экране первого запуска в дизайне.
-export function strength(password: string): { score: number; label: string } {
+export function strength(password: string): { score: number; label: "" | "Слабый" | "Средний" | "Хороший" | "Надёжный" } {
   let score = 0;
   if (password.length >= MIN_MASTER_LENGTH) score++;
   if (password.length >= 12) score++;
@@ -23,6 +23,6 @@ export function strength(password: string): { score: number; label: string } {
   // Длинная фраза из нескольких слов надёжна и без цифр и регистра.
   if (password.length >= 20 && password.trim().split(/\s+/).length >= 4) score = 4;
   if (!password) score = 0;
-  const labels = ["", "Слабый", "Средний", "Хороший", "Надёжный"];
+  const labels = ["", "Слабый", "Средний", "Хороший", "Надёжный"] as const;
   return { score, label: labels[score] };
 }

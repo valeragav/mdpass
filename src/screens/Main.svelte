@@ -16,6 +16,7 @@
   import { showToast } from "../lib/toast.svelte";
   import { toggleFavorite } from "../lib/vault.svelte";
   import MobileList from "./mobile/MobileList.svelte";
+  import { language, t } from "../lib/language.svelte";
 
   let query = $state("");
   let tag = $state("");
@@ -32,11 +33,11 @@
   let visible = $derived(vault.entries.filter((e) => matches(e, query, tag)));
   let selected = $derived(vault.entries.find((e) => e.id === vault.selectedId) ?? null);
 
-  const entriesWord = (n: number) => `${n} ${plural(n, ["запись", "записи", "записей"])}`;
+  const entriesWord = (n: number) => `${n} ${language.current === "en" ? (n === 1 ? t("запись") : t("записи")) : plural(n, ["запись", "записи", "записей"])}`;
   let status = $derived(
     visible.length === vault.entries.length
       ? entriesWord(vault.entries.length)
-      : `${visible.length} из ${entriesWord(vault.entries.length)}`,
+      : `${visible.length} ${t("из")} ${entriesWord(vault.entries.length)}`,
   );
 
   let askDelete = $state(false);
@@ -85,21 +86,21 @@
       <div class="empty">
         <Icon name="document" size={72} stroke={1.1} color="var(--accent)" />
         <div class="empty-text">
-          <h1>Хранилище пусто</h1>
-          <p>Добавьте первую запись или импортируйте существующий Markdown-файл</p>
+          <h1>{t("Хранилище пусто")}</h1>
+          <p>{t("Добавьте первую запись или импортируйте существующий Markdown-файл")}</p>
         </div>
         <div class="empty-actions">
-          <Button variant="primary" icon="plus" onclick={() => go("new-entry")}>Создать запись</Button>
+          <Button variant="primary" icon="plus" onclick={() => go("new-entry")}>{t("Создать запись")}</Button>
           <Button
             icon="import"
             onclick={() => {
               app.importFrom = "main";
               go("import");
-            }}>Импортировать .md</Button
+            }}>{t("Импортировать .md")}</Button
           >
         </div>
         <div class="sample">
-          <div class="sample-head mono">Так выглядит запись в файле {app.vault?.name.replace(/\.age$/, "")}</div>
+          <div class="sample-head mono">{t("Так выглядит запись в файле")} {app.vault?.name.replace(/\.age$/, "")}</div>
           <div class="sample-body mono">
             <div><span class="k">**название**</span></div>
             <div><span class="k">ssh:</span> user@host</div>
@@ -117,7 +118,7 @@
       <EntryDetails entry={selected} ondelete={() => (askDelete = true)} compact={layout.narrow} />
     {/key}
   {:else}
-    <div class="center"><p class="muted">Выберите запись слева</p></div>
+    <div class="center"><p class="muted">{t("Выберите запись слева")}</p></div>
   {/if}
 {/snippet}
 
@@ -134,17 +135,17 @@
   <!-- Телефон: запись на весь экран, сверху «назад» и кнопки записи. -->
   <div class="pane">
     <div class="bar">
-      <IconButton icon="back" label="Назад к записям" back onclick={closeDetail} />
+      <IconButton icon="back" label={t("Назад к записям")} back onclick={closeDetail} />
       <span class="spacer"></span>
       {#if selected && !vault.selectedSection}
         <IconButton
           icon="star"
-          label={selected.favorite ? "Убрать из избранного" : "Добавить в избранное"}
+          label={selected.favorite ? t("Убрать из избранного") : t("Добавить в избранное")}
           pressed={selected.favorite}
           filled={selected.favorite}
           onclick={() => selected && toggleFavorite(selected).catch((err) => showToast(errorText(err)))}
         />
-        <IconButton icon="edit" label="Редактировать" onclick={() => go("edit-entry")} />
+        <IconButton icon="edit" label={t("Редактировать")} onclick={() => go("edit-entry")} />
       {/if}
     </div>
     {@render content()}
@@ -156,16 +157,16 @@
 {#if selected}
   <ConfirmDialog
     open={askDelete}
-    title={`Удалить «${selected.title}»?`}
+    title={language.current === "en" ? `${t("Удалить запись?")} ${selected.title}` : `Удалить «${selected.title}»?`}
     icon="trash"
     tone="danger"
     oncancel={() => (askDelete = false)}
   >
-    Запись исчезнет из {app.vault?.name.replace(/\.age$/, "")}.
-    {#if app.settings.backupsEnabled}Перед удалением создаётся резервная копия, из неё запись можно вернуть.{/if}
+    {t("Запись исчезнет из")} {app.vault?.name.replace(/\.age$/, "")}.
+    {#if app.settings.backupsEnabled}{t("Перед удалением создаётся резервная копия, из неё запись можно вернуть.")}{/if}
     {#snippet actions()}
-      <Button autofocus onclick={() => (askDelete = false)}>Отмена</Button>
-      <Button variant="danger" icon="trash" onclick={confirmDelete}>Удалить</Button>
+      <Button autofocus onclick={() => (askDelete = false)}>{t("Отмена")}</Button>
+      <Button variant="danger" icon="trash" onclick={confirmDelete}>{t("Удалить")}</Button>
     {/snippet}
   </ConfirmDialog>
 {/if}

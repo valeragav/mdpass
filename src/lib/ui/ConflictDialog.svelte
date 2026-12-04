@@ -8,8 +8,9 @@
   import Button from "./Button.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import { IS_MOBILE } from "../platform";
+  import { language, t, type Translation } from "../language.svelte";
 
-  const PART: Record<string, string> = { title: "Название", section: "Раздел", tags: "Теги", extra: "Строки без ключа" };
+  const PART: Record<string, Translation> = { title: "Название", section: "Раздел", tags: "Теги", extra: "Строки без ключа" };
 
   let conflict = $derived<ConflictView | undefined>(pending.conflicts[0]);
   let busy = $state(false);
@@ -23,20 +24,20 @@
     revealed = {};
   });
 
-  let other = $derived(conflict?.theirDevice ?? "Другое устройство");
+  let other = $derived(conflict?.theirDevice ?? t("Другое устройство"));
   /// Как назвать это устройство: телефон или компьютер.
-  const here = IS_MOBILE ? "Этот телефон" : "Этот компьютер";
+  let here = $derived(IS_MOBILE ? t("Этот телефон") : t("Этот компьютер"));
   let hasSecrets = $derived(conflict?.rows.some((r) => r.secret) ?? false);
   let shown = $derived(Object.keys(revealed).length > 0);
 
   const time = (ms: number | null) =>
     ms === null
       ? "—"
-      : new Date(ms).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+      : new Date(ms).toLocaleString(language.current === "en" ? "en-US" : "ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
   function cell(row: ConflictRow, side: "mine" | "theirs"): string {
     const field = side === "mine" ? row.mineField : row.theirsField;
-    if (!row.part && field === null) return "нет поля";
+    if (!row.part && field === null) return t("нет поля");
     if (row.secret) return revealed[`${side}:${row.key}`] ?? "••••••••";
     const value = side === "mine" ? row.mine : row.theirs;
     return value === null || value === "" ? "—" : value;
@@ -86,22 +87,22 @@
 
   let titles = $derived(
     conflict?.kind === "deletedHere"
-      ? "Удалённую запись изменили на другом устройстве"
+      ? t("Удалённую запись изменили на другом устройстве")
       : conflict?.kind === "deletedThere"
-        ? "Запись удалили на другом устройстве"
-        : "Запись изменили на двух устройствах",
+        ? t("Запись удалили на другом устройстве")
+        : t("Запись изменили на двух устройствах"),
   );
 </script>
 
 <ConfirmDialog open={conflict !== undefined} title={titles} oncancel={later} wide={conflict?.kind === "edited"}>
   {#if conflict}
     {#if pending.conflicts.length > 1}
-      <p class="count">1 из {pending.conflicts.length}</p>
+      <p class="count">1 {t("из")} {pending.conflicts.length}</p>
     {/if}
     {#if conflict.kind === "edited"}
       <p>
-        Пока вы правили здесь, ту же запись изменили {conflict.theirDevice ? `на устройстве «${conflict.theirDevice}»` : "на другом устройстве"}.
-        Выберите, какую версию оставить. Остальные изменения уже объединены.
+        {t("Пока вы правили здесь, ту же запись изменили")} {conflict.theirDevice ? `${t("на устройстве")} «${conflict.theirDevice}»` : t("на другом устройстве")}.
+        {t("Выберите, какую версию оставить. Остальные изменения уже объединены.")}
       </p>
       <p class="where">
         {#if conflict.path.length > 0}{conflict.path.join(" / ")} · {/if}<strong>{conflict.title}</strong>
@@ -109,7 +110,7 @@
       <table>
         <thead>
           <tr>
-            <th scope="col">Поле</th>
+            <th scope="col">{t("Поле")}</th>
             <th scope="col" class="mine">{here}</th>
             <th scope="col" class="theirs">{other}</th>
           </tr>
@@ -117,14 +118,14 @@
         <tbody>
           {#each conflict.rows as row (row.key)}
             <tr>
-              <th scope="row" class:mono={!row.part}>{row.part ? PART[row.key] : row.key}</th>
+              <th scope="row" class:mono={!row.part}>{row.part ? t(PART[row.key]) : row.key}</th>
               <td class:mono={!row.part} class:masked={row.secret && !shown} data-label={here}>{cell(row, "mine")}</td>
               <td class:mono={!row.part} class:masked={row.secret && !shown} data-label={other}>{cell(row, "theirs")}</td>
             </tr>
           {/each}
           {#if conflict.myAtMs !== null || conflict.theirAtMs !== null}
             <tr class="when">
-              <th scope="row">Изменено</th>
+              <th scope="row">{t("Изменено")}</th>
               <td data-label={here}>{time(conflict.myAtMs)}</td>
               <td data-label={other}>{time(conflict.theirAtMs)}</td>
             </tr>
@@ -132,35 +133,35 @@
         </tbody>
       </table>
       {#if hasSecrets}
-        <Button variant="ghost" size="sm" icon="eye" onclick={toggleSecrets}>{shown ? "Скрыть пароли" : "Показать пароли"}</Button>
+        <Button variant="ghost" size="sm" icon="eye" onclick={toggleSecrets}>{shown ? t("Скрыть пароли") : t("Показать пароли")}</Button>
       {/if}
     {:else if conflict.kind === "deletedHere"}
       <p>
-        Вы удалили запись «{conflict.title}», а {conflict.theirDevice ? `на устройстве «${conflict.theirDevice}»` : "на другом устройстве"}
-        её в это время изменили. Чтобы правка не пропала, запись вернулась.
+        {t("Вы удалили запись")} «{conflict.title}», {language.current === "en" ? "and" : "а"} {conflict.theirDevice ? `${t("на устройстве")} «${conflict.theirDevice}»` : t("на другом устройстве")}
+        {t("её в это время изменили. Чтобы правка не пропала, запись вернулась.")}
       </p>
     {:else}
       <p>
-        {conflict.theirDevice ? `На устройстве «${conflict.theirDevice}»` : "На другом устройстве"} запись «{conflict.title}» удалили,
-        а вы её в это время изменили. Чтобы правка не пропала, запись осталась.
+        {conflict.theirDevice ? `${t("На устройстве")} «${conflict.theirDevice}»` : t("На другом устройстве")} {t("запись")} «{conflict.title}»
+        {t("удалили, а вы её в это время изменили. Чтобы правка не пропала, запись осталась.")}
       </p>
     {/if}
   {/if}
   {#snippet actions()}
     {#if conflict?.kind === "edited"}
-      <Button disabled={busy} onclick={() => choose("both", "Оставлены обе версии")}>Оставить обе</Button>
-      <Button disabled={busy} onclick={() => choose("theirs", "Оставлена версия с другого устройства")}>
-        Версию с другого устройства
+      <Button disabled={busy} onclick={() => choose("both", t("Оставлены обе версии"))}>{t("Оставить обе")}</Button>
+      <Button disabled={busy} onclick={() => choose("theirs", t("Оставлена версия с другого устройства"))}>
+        {t("Версию с другого устройства")}
       </Button>
-      <Button variant="primary" autofocus disabled={busy} onclick={() => choose("mine", "Оставлена ваша версия")}>
-        Мою версию
+      <Button variant="primary" autofocus disabled={busy} onclick={() => choose("mine", t("Оставлена ваша версия"))}>
+        {t("Мою версию")}
       </Button>
     {:else if conflict?.kind === "deletedHere"}
-      <Button disabled={busy} onclick={() => choose("theirs", "Запись оставлена")}>Оставить</Button>
-      <Button variant="primary" autofocus disabled={busy} onclick={() => choose("mine", "Запись удалена")}>Удалить</Button>
+      <Button disabled={busy} onclick={() => choose("theirs", t("Запись оставлена"))}>{t("Оставить")}</Button>
+      <Button variant="primary" autofocus disabled={busy} onclick={() => choose("mine", t("Запись удалена"))}>{t("Удалить")}</Button>
     {:else}
-      <Button disabled={busy} onclick={() => choose("theirs", "Запись удалена")}>Удалить</Button>
-      <Button variant="primary" autofocus disabled={busy} onclick={() => choose("mine", "Запись оставлена")}>Оставить</Button>
+      <Button disabled={busy} onclick={() => choose("theirs", t("Запись удалена"))}>{t("Удалить")}</Button>
+      <Button variant="primary" autofocus disabled={busy} onclick={() => choose("mine", t("Запись оставлена"))}>{t("Оставить")}</Button>
     {/if}
   {/snippet}
 </ConfirmDialog>

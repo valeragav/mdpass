@@ -11,6 +11,7 @@
   import { isNote, toggleFavorite } from "../../lib/vault.svelte";
   import FieldRow from "./FieldRow.svelte";
   import Crumb from "./Crumb.svelte";
+  import { language, t } from "../../lib/language.svelte";
 
   interface Props {
     entry: EntryView;
@@ -60,15 +61,15 @@
       <div class="actions">
         <IconButton
           icon="star"
-          label={entry.favorite ? "Убрать из избранного" : "Добавить в избранное"}
+          label={entry.favorite ? t("Убрать из избранного") : t("Добавить в избранное")}
           bordered
           size="sm"
           pressed={entry.favorite}
           filled={entry.favorite}
           onclick={() => toggleFavorite(entry).catch((err) => showToast(errorText(err)))}
         />
-        <Button size="sm" icon="edit" onclick={() => go("edit-entry")}>Редактировать</Button>
-        <IconButton icon="trash" label="Удалить запись" bordered size="sm" onclick={ondelete} />
+        <Button size="sm" icon="edit" onclick={() => go("edit-entry")}>{t("Редактировать")}</Button>
+        <IconButton icon="trash" label={t("Удалить запись")} bordered size="sm" onclick={ondelete} />
       </div>
       {/if}
     </div>
@@ -79,13 +80,13 @@
         {/each}
       </div>
     {/if}
-    <div class="tabs" role="tablist" aria-label="Вид записи">
+    <div class="tabs" role="tablist" aria-label={t("Вид записи")}>
       <button
         type="button"
         role="tab"
         aria-selected={mode === "card"}
         class:on={mode === "card"}
-        onclick={() => (mode = "card")}>Карточка</button
+        onclick={() => (mode = "card")}>{t("Карточка")}</button
       >
       <button
         type="button"
@@ -108,12 +109,12 @@
           </div>
           {#if app.settings.clipboardClearSeconds > 0}
             <p class="hint">
-              Буфер обмена очищается через {app.settings.clipboardClearSeconds}
-              {plural(app.settings.clipboardClearSeconds, ["секунду", "секунды", "секунд"])} после копирования
+              {t("Буфер обмена очищается через")} {app.settings.clipboardClearSeconds}
+              {language.current === "en" ? (app.settings.clipboardClearSeconds === 1 ? "second" : "seconds") : plural(app.settings.clipboardClearSeconds, ["секунду", "секунды", "секунд"])} {t("после копирования")}
             </p>
           {/if}
         {:else if notes.length === 0}
-          <p class="hint">В записи нет полей</p>
+          <p class="hint">{t("В записи нет полей")}</p>
         {/if}
 
         {#each notes as { field, index }, i (index)}
@@ -126,7 +127,7 @@
             {#if field.secret}
               <IconButton
                 icon={value === null ? "eye" : "eye-off"}
-                label={value === null ? `Показать ${field.key}` : `Скрыть ${field.key}`}
+                label={value === null ? `${t("Показать")} ${field.key}` : `${t("Скрыть")} ${field.key}`}
                 onclick={() => revealField(entry, index)}
               />
             {/if}
@@ -135,8 +136,8 @@
       {:else}
         <div class="markdown">
           <div class="md-head mono">
-            <span>{fileName} · фрагмент</span>
-            <span>секреты скрыты, пока вы их не покажете</span>
+            <span>{fileName} · {t("фрагмент")}</span>
+            <span>{t("секреты скрыты, пока вы их не покажете")}</span>
           </div>
           <MarkdownPreview {lines} />
         </div>

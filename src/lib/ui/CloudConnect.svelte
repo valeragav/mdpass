@@ -3,6 +3,7 @@
   // сам и вводит сюда вместе с Client ID своего приложения. mdpass никуда сам не ходит.
   import { api, errorText, type CloudProvider } from "../api";
   import Button from "./Button.svelte";
+  import { t, type Translation } from "../language.svelte";
 
   interface Props {
     ondone: () => void;
@@ -14,7 +15,7 @@
     ["yandex", "Яндекс Диск"],
     ["google", "Google Drive"],
   ];
-  const HINT: Record<CloudProvider, string> = {
+  const HINT: Record<CloudProvider, Translation> = {
     yandex:
       "Создайте приложение на oauth.yandex.ru с доступом к папке «Приложения/mdpass» (cloud_api:disk.app_folder), получите токен и вставьте его сюда.",
     google:
@@ -43,23 +44,23 @@
 </script>
 
 <form class="connect" onsubmit={connect}>
-  <div class="chips" role="group" aria-label="Облако">
+  <div class="chips" role="group" aria-label={t("Облако")}>
     {#each PROVIDERS as [id, label] (id)}
       <button type="button" class="chip" class:on={provider === id} aria-pressed={provider === id} onclick={() => (provider = id)}>
-        {label}
+        {id === "yandex" ? t("Яндекс Диск") : label}
       </button>
     {/each}
   </div>
-  <p class="hint">{HINT[provider]} Пароль от облака mdpass не видит.</p>
+  <p class="hint">{t(HINT[provider])} {t("Пароль от облака mdpass не видит.")}</p>
   {#if error}
     <p class="error">{error}</p>
   {/if}
   <label for="cloud-client-id">Client ID</label>
-  <input id="cloud-client-id" class="mono" bind:value={clientId} placeholder="необязательно, только для справки" />
-  <label for="cloud-token">OAuth-токен</label>
-  <input id="cloud-token" class="mono" type="password" bind:value={token} placeholder="токен" required />
+  <input id="cloud-client-id" class="mono" bind:value={clientId} placeholder={t("необязательно, только для справки")} />
+  <label for="cloud-token">{t("OAuth-токен")}</label>
+  <input id="cloud-token" class="mono" type="password" bind:value={token} placeholder={t("токен")} required />
   <Button variant="primary" type="submit" full disabled={busy || !token.trim()}>
-    {busy ? "Подключаем…" : "Подключить"}
+    {busy ? t("Подключаем…") : t("Подключить")}
   </Button>
 </form>
 

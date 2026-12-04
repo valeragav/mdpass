@@ -5,6 +5,7 @@
   import Button from "../lib/ui/Button.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Logo from "../lib/ui/Logo.svelte";
+  import { t } from "../lib/language.svelte";
 
   let detailsOpen = $state(true);
   let hasBackups = $state(false);
@@ -38,16 +39,16 @@
   <div class="card" role="alert">
     <div class="head">
       <Icon name="warning" size={28} stroke={1.5} color="var(--danger)" />
-      <h1>Не удалось открыть {app.vault?.name}</h1>
-      <p>Проверка целостности не прошла. Файл повреждён или был изменён вне приложения. Это не похоже на неверный пароль.</p>
+      <h1>{t("Не удалось открыть")} {app.vault?.name}</h1>
+      <p>{t("Проверка целостности не прошла. Файл повреждён или был изменён вне приложения. Это не похоже на неверный пароль.")}</p>
     </div>
 
     <div class="actions">
       {#if hasBackups}
-        <Button variant="primary" icon="generate" full onclick={openBackups}>Восстановить из резервной копии</Button>
+        <Button variant="primary" icon="generate" full onclick={openBackups}>{t("Восстановить из резервной копии")}</Button>
       {/if}
-      <Button icon="file" full onclick={pickFile}>Выбрать другой файл</Button>
-      <Button variant="ghost" size="sm" full onclick={() => go("unlock")}>Попробовать ещё раз</Button>
+      <Button icon="file" full onclick={pickFile}>{t("Выбрать другой файл")}</Button>
+      <Button variant="ghost" size="sm" full onclick={() => go("unlock")}>{t("Попробовать ещё раз")}</Button>
     </div>
 
     <div class="details">
@@ -59,20 +60,20 @@
         onclick={() => (detailsOpen = !detailsOpen)}
       >
         <span class="arrow" class:open={detailsOpen} aria-hidden="true">▸</span>
-        Подробности
+        {t("Подробности")}
       </button>
       {#if detailsOpen}
         <dl id="file-error-details" class="mono">
-          <dt>файл:</dt>
+          <dt>{t("файл:")}</dt>
           <dd>{app.vault?.display}</dd>
-          <dt>ошибка:</dt>
+          <dt>{t("ошибка:")}</dt>
           <dd>{app.fileErrorDetail}</dd>
         </dl>
       {/if}
     </div>
   </div>
 
-  <p class="hint">Повреждённый файл не перезаписывается. Пока вы не выберете действие, он остаётся как есть</p>
+  <p class="hint">{t("Повреждённый файл не перезаписывается. Пока вы не выберете действие, он остаётся как есть")}</p>
 </div>
 
 <style>

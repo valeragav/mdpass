@@ -28,9 +28,10 @@
   import { layout } from "../lib/layout.svelte";
   import ChangeProtection from "./settings/ChangeProtection.svelte";
   import RenameVault from "./settings/RenameVault.svelte";
+  import { language, setLanguage, t, type Translation } from "../lib/language.svelte";
 
   type Tab = "security" | "file" | "cloud" | "look" | "keys";
-  const TABS: [Tab, string][] = [
+  const TABS: [Tab, Translation][] = [
     ["security", "Безопасность"],
     ["file", "Файл и копии"],
     ["cloud", "Облако"],
@@ -42,17 +43,17 @@
   const LOCK = [1, 5, 15, 30, 0];
   const CLIP = [15, 30, 60, 0];
   const KEEP = [10, 30, 100];
-  const THEMES: [Settings["theme"], string][] = [
+  const THEMES: [Settings["theme"], Translation][] = [
     ["dark", "Тёмная"],
     ["light", "Светлая"],
     ["system", "Как в системе"],
   ];
-  const SIZES: [Settings["textSize"], string][] = [
+  const SIZES: [Settings["textSize"], Translation][] = [
     ["s", "Мелкий"],
     ["m", "Обычный"],
     ["l", "Крупный"],
   ];
-  const SWATCHES: [string, string][] = [
+  const SWATCHES: [string, Translation][] = [
     ["#E5A93D", "Янтарный"],
     ["#5BC2A8", "Бирюзовый"],
     ["#7AA7F0", "Синий"],
@@ -119,8 +120,8 @@
     return options.map((o) => ({ key: String(o), label: label(o), on: o === current, pick: () => pick(o) }));
   }
 
-  const themeName = (t: Settings["theme"]) => THEMES.find(([id]) => id === t)?.[1] ?? t;
-  const sizeName = (t: Settings["textSize"]) => SIZES.find(([id]) => id === t)?.[1] ?? t;
+  const themeName = (theme: Settings["theme"]) => t(THEMES.find(([id]) => id === theme)?.[1] ?? "Тёмная");
+  const sizeName = (size: Settings["textSize"]) => t(SIZES.find(([id]) => id === size)?.[1] ?? "Обычный");
 
   $effect(() => {
     if (tab === "cloud") refreshCloud();
@@ -138,11 +139,11 @@
   }
 
   const PROVIDER_NAME: Record<CloudProvider, string> = { yandex: "Яндекс Диск", google: "Google Drive" };
-  const providerName = (p: CloudProvider | null) => (p ? PROVIDER_NAME[p] : "Облако");
+  const providerName = (p: CloudProvider | null) => p === "yandex" ? t("Яндекс Диск") : p ? PROVIDER_NAME[p] : t("Облако");
 
   async function cloudConnected() {
     await refreshCloud();
-    showToast(`${providerName(cloud.view?.provider ?? null)} подключён`);
+    showToast(`${providerName(cloud.view?.provider ?? null)} ${t("подключён")}`);
   }
 
   function openBackups() {
@@ -167,7 +168,7 @@
 
 <div class="screen">
   <header>
-    <Button variant="ghost" size="sm" icon="back" back onclick={back}>Назад</Button>
+    <Button variant="ghost" size="sm" icon="back" back onclick={back}>{t("Назад")}</Button>
     {#if !layout.narrow}
       <Logo size="sm" />
       <span class="spacer"></span>
@@ -175,11 +176,11 @@
   </header>
 
   <div class="body" class:listing={layout.narrow && listing} class:open={layout.narrow && !listing}>
-    <nav aria-label="Разделы настроек">
-      <div class="nav-title">Настройки</div>
+    <nav aria-label={t("Разделы настроек")}>
+      <div class="nav-title">{t("Настройки")}</div>
       {#each tabs as [id, label] (id)}
         <button type="button" class="tab" class:on={tab === id} aria-current={tab === id ? "page" : undefined} onclick={() => pickTab(id)}>
-          <span>{label}</span>
+          <span>{t(label)}</span>
           {#if layout.narrow}<Icon name="chevron" size={18} color="var(--text-faint)" />{/if}
         </button>
       {/each}
@@ -188,100 +189,99 @@
     <div class="content scroll">
       <div class="inner">
         {#if tab === "security"}
-          <h1>Безопасность</h1>
+          <h1>{t("Безопасность")}</h1>
           <div class="row stacked">
             <div>
-              <div class="name">Автоблокировка</div>
-              <div class="hint">Через сколько минут бездействия хранилище блокируется</div>
+              <div class="name">{t("Автоблокировка")}</div>
+              <div class="hint">{t("Через сколько минут бездействия хранилище блокируется")}</div>
             </div>
             {@render chips(
-              choices(LOCK, app.settings.autoLockMinutes, (o) => (o === 0 ? "Никогда" : `${o} мин`), (o) => update({ autoLockMinutes: o })),
-              "Автоблокировка",
+              choices(LOCK, app.settings.autoLockMinutes, (o) => (o === 0 ? t("Никогда") : `${o} ${t("мин")}`), (o) => update({ autoLockMinutes: o })),
+              t("Автоблокировка"),
             )}
           </div>
           <div class="row stacked">
             <div>
-              <div class="name">Очистка буфера обмена</div>
-              <div class="hint">Через сколько секунд после копирования буфер очищается</div>
+              <div class="name">{t("Очистка буфера обмена")}</div>
+              <div class="hint">{t("Через сколько секунд после копирования буфер очищается")}</div>
             </div>
             {@render chips(
-              choices(CLIP, app.settings.clipboardClearSeconds, (o) => (o === 0 ? "Не очищать" : `${o} с`), (o) => update({ clipboardClearSeconds: o })),
-              "Очистка буфера обмена",
+              choices(CLIP, app.settings.clipboardClearSeconds, (o) => (o === 0 ? t("Не очищать") : `${o} ${t("с")}`), (o) => update({ clipboardClearSeconds: o })),
+              t("Очистка буфера обмена"),
             )}
           </div>
           <div class="row">
             <div>
-              <div class="name">Блокировать при сворачивании окна</div>
-              <div class="hint">Хранилище закроется, как только вы свернёте окно</div>
+              <div class="name">{t("Блокировать при сворачивании окна")}</div>
+              <div class="hint">{t("Хранилище закроется, как только вы свернёте окно")}</div>
             </div>
-            {@render toggle(app.settings.lockOnMinimize, "Блокировать при сворачивании окна", () => update({ lockOnMinimize: !app.settings.lockOnMinimize }))}
+            {@render toggle(app.settings.lockOnMinimize, t("Блокировать при сворачивании окна"), () => update({ lockOnMinimize: !app.settings.lockOnMinimize }))}
           </div>
           <div class="row">
             <div>
-              <div class="name">Защита файла</div>
+              <div class="name">{t("Защита файла")}</div>
               <div class="hint">
-                {app.protection ? PROTECTION_LABEL[app.protection] : "—"}.
-                {app.protection === "none" ? "Файл лежит открытым текстом" : "Мастер-пароль, сила шифрования или его отключение"}
+                {app.protection ? t(PROTECTION_LABEL[app.protection]) : "—"}.
+                {app.protection === "none" ? t("Файл лежит открытым текстом") : t("Мастер-пароль, сила шифрования или его отключение")}
               </div>
             </div>
             <Button size="sm" onclick={() => (changingPassphrase = true)}>
-              {app.protection === "none" ? "Включить шифрование…" : "Изменить…"}
+              {app.protection === "none" ? t("Включить шифрование…") : t("Изменить…")}
             </Button>
           </div>
         {:else if tab === "file"}
-          <h1>Файл и копии</h1>
+          <h1>{t("Файл и копии")}</h1>
           <div class="row stacked">
-            <div class="name">Файл хранилища</div>
+            <div class="name">{t("Файл хранилища")}</div>
             <div class="file-row">
               <div class="file mono"><Icon name="file" /><span>{app.vault?.display}</span></div>
-              <Button size="sm" onclick={() => (renaming = true)}>Переименовать…</Button>
+              <Button size="sm" onclick={() => (renaming = true)}>{t("Переименовать…")}</Button>
               <!-- На телефоне показать папку нечем: плагин умеет это только на компьютере. -->
-              {#if !IS_MOBILE}<Button size="sm" onclick={showInFolder}>Показать в папке</Button>{/if}
+              {#if !IS_MOBILE}<Button size="sm" onclick={showInFolder}>{t("Показать в папке")}</Button>{/if}
             </div>
           </div>
           <div class="row">
             <div>
-              <div class="name">Копия перед каждой записью</div>
-              <div class="hint">Зашифрованная копия создаётся до того, как файл будет перезаписан</div>
+              <div class="name">{t("Копия перед каждой записью")}</div>
+              <div class="hint">{t("Зашифрованная копия создаётся до того, как файл будет перезаписан")}</div>
             </div>
-            {@render toggle(app.settings.backupsEnabled, "Копия перед каждой записью", () => update({ backupsEnabled: !app.settings.backupsEnabled }))}
+            {@render toggle(app.settings.backupsEnabled, t("Копия перед каждой записью"), () => update({ backupsEnabled: !app.settings.backupsEnabled }))}
           </div>
           <div class="row stacked">
             <div>
-              <div class="name">Сколько копий хранить</div>
-              <div class="hint">Старые копии удаляются автоматически</div>
+              <div class="name">{t("Сколько копий хранить")}</div>
+              <div class="hint">{t("Старые копии удаляются автоматически")}</div>
             </div>
             {@render chips(
               choices(KEEP, app.settings.backupsToKeep, String, (o) => update({ backupsToKeep: o })),
-              "Сколько копий хранить",
+              t("Сколько копий хранить"),
             )}
           </div>
           <div class="row stacked">
             <div>
-              <div class="name">Где лежат копии</div>
-              <div class="hint">В папке приложения, отдельно от файла хранилища</div>
+              <div class="name">{t("Где лежат копии")}</div>
+              <div class="hint">{t("В папке приложения, отдельно от файла хранилища")}</div>
             </div>
             <div class="file-row">
               <div class="file mono"><Icon name="file" /><span>{backupsDir ?? "…"}</span></div>
               {#if !IS_MOBILE}
-                <Button size="sm" disabled={!backupsDir} onclick={showBackups}>Показать в папке</Button>
+                <Button size="sm" disabled={!backupsDir} onclick={showBackups}>{t("Показать в папке")}</Button>
               {/if}
             </div>
           </div>
           <div>
-            <Button icon="generate" onclick={openBackups}>Открыть резервные копии</Button>
+            <Button icon="generate" onclick={openBackups}>{t("Открыть резервные копии")}</Button>
           </div>
         {:else if tab === "cloud"}
-          <h1>Облако</h1>
+          <h1>{t("Облако")}</h1>
           {#if !cloud.view}
             <p class="hint">…</p>
           {:else if !cloud.view.connected}
             <div class="row stacked">
               <div>
-                <div class="name">Синхронизация</div>
+                <div class="name">{t("Синхронизация")}</div>
                 <div class="hint">
-                  Хранилище синхронизируется между устройствами через служебную папку приложения в облаке.
-                  В облако уходит только зашифрованный файл
+                  {t("Хранилище синхронизируется между устройствами через служебную папку приложения в облаке. В облако уходит только зашифрованный файл")}
                 </div>
               </div>
               <CloudConnect ondone={cloudConnected} />
@@ -289,98 +289,98 @@
           {:else}
             <div class="row">
               <div>
-                <div class="name">{providerName(cloud.view.provider)} подключён</div>
-                <div class="hint">mdpass видит только свою служебную папку в облаке</div>
+                <div class="name">{providerName(cloud.view.provider)} {t("подключён")}</div>
+                <div class="hint">{t("mdpass видит только свою служебную папку в облаке")}</div>
               </div>
-              <Button size="sm" onclick={() => cloudAction(api.cloudLogout, `Вы вышли из ${providerName(cloud.view?.provider ?? null)}`)}>
-                Выйти
+              <Button size="sm" onclick={() => cloudAction(api.cloudLogout, `${t("Вы вышли из")} ${providerName(cloud.view?.provider ?? null)}`)}>
+                {t("Выйти")}
               </Button>
             </div>
             {#if cloud.view.linked}
               <div class="row">
                 <div>
-                  <div class="name">Синхронизация хранилища</div>
+                  <div class="name">{t("Синхронизация хранилища")}</div>
                   <div class="hint" aria-live="polite">{statusText(cloud.view.status)}</div>
                 </div>
                 <div class="file-row">
                   <Button size="sm" disabled={cloud.view.status.kind === "syncing"} onclick={() => cloudAction(api.cloudSyncNow)}>
-                    Синхронизировать сейчас
+                    {t("Синхронизировать сейчас")}
                   </Button>
-                  <Button size="sm" onclick={() => cloudAction(api.cloudUnlink, "Хранилище больше не синхронизируется")}>
-                    Отключить
+                  <Button size="sm" onclick={() => cloudAction(api.cloudUnlink, t("Хранилище больше не синхронизируется"))}>
+                    {t("Отключить")}
                   </Button>
                 </div>
               </div>
             {:else if !cloud.view.encrypted}
               <div class="row">
                 <div>
-                  <div class="name">Синхронизация хранилища</div>
+                  <div class="name">{t("Синхронизация хранилища")}</div>
                   <div class="hint">
-                    Хранилище без шифрования в облако не отправляется. Включите шифрование на вкладке «Безопасность»
+                    {t("Хранилище без шифрования в облако не отправляется. Включите шифрование на вкладке «Безопасность»")}
                   </div>
                 </div>
               </div>
             {:else}
               <div class="row">
                 <div>
-                  <div class="name">Синхронизация хранилища</div>
+                  <div class="name">{t("Синхронизация хранилища")}</div>
                   <div class="hint">
-                    Файл появится в облаке в служебной папке приложения как {app.vault?.name}. Если такой файл там уже
-                    есть, записи объединятся
+                    {t("Файл появится в облаке в служебной папке приложения как")} {app.vault?.name}.
+                    {t("Если такой файл там уже есть, записи объединятся")}
                   </div>
                 </div>
-                <Button size="sm" variant="primary" onclick={() => cloudAction(api.cloudLink, "Синхронизация включена")}>
-                  Синхронизировать
+                <Button size="sm" variant="primary" onclick={() => cloudAction(api.cloudLink, t("Синхронизация включена"))}>
+                  {t("Синхронизировать")}
                 </Button>
               </div>
             {/if}
           {/if}
         {:else if tab === "keys"}
-          <h1>Горячие клавиши</h1>
+          <h1>{t("Горячие клавиши")}</h1>
           <p class="hint">
-            {IS_MAC ? "⌘ — клавиша Cmd, ⌥ — Option." : "На macOS вместо Ctrl — Cmd."} Работают и в русской раскладке.
-            Стрелки не срабатывают, пока курсор в поле ввода.
+            {IS_MAC ? t("⌘ — клавиша Cmd, ⌥ — Option.") : t("На macOS вместо Ctrl — Cmd.")}
+            {t("Работают и в русской раскладке. Стрелки не срабатывают, пока курсор в поле ввода.")}
           </p>
           {#each SHORTCUTS as group (group.title)}
-            <section class="keys" aria-label={group.title}>
-              <h2>{group.title}</h2>
+            <section class="keys" aria-label={t(group.title)}>
+              <h2>{t(group.title)}</h2>
               <dl>
                 {#each group.items as item (item.what)}
                   <div class="key-row">
                     <dt>
                       {#each item.keys as combo, i (combo)}
-                        {#if i > 0}<span class="or">или</span>{/if}
+                        {#if i > 0}<span class="or">{t("или")}</span>{/if}
                         {#each keyLabel(combo).split("+") as k, j (j)}
                           {#if j > 0}<span class="plus">+</span>{/if}<kbd>{k}</kbd>
                         {/each}
                       {/each}
                     </dt>
-                    <dd>{item.what}</dd>
+                    <dd>{t(item.what)}</dd>
                   </div>
                 {/each}
               </dl>
             </section>
           {/each}
         {:else}
-          <h1>Внешний вид</h1>
+          <h1>{t("Внешний вид")}</h1>
           <div class="row stacked">
-            <div class="name">Тема</div>
+            <div class="name">{t("Тема")}</div>
             {@render chips(
               choices(THEMES.map(([t]) => t), app.settings.theme, themeName, (o) => update({ theme: o })),
-              "Тема",
+              t("Тема"),
             )}
           </div>
           <div class="row stacked">
-            <div class="name">Акцентный цвет</div>
-            <div class="swatches" role="group" aria-label="Акцентный цвет">
+            <div class="name">{t("Акцентный цвет")}</div>
+            <div class="swatches" role="group" aria-label={t("Акцентный цвет")}>
               {#each SWATCHES as [color, label] (color)}
                 <button
                   type="button"
                   class="swatch"
                   class:on={app.settings.accent.toUpperCase() === color}
-                  aria-label={label}
+                  aria-label={t(label)}
                   aria-pressed={app.settings.accent.toUpperCase() === color}
-                  title={label}
+                  title={t(label)}
                   onclick={() => update({ accent: color })}
                 >
                   <span style:background={color}></span>
@@ -389,10 +389,17 @@
             </div>
           </div>
           <div class="row stacked">
-            <div class="name">Размер текста в записях</div>
+            <div class="name">{t("Размер текста в записях")}</div>
             {@render chips(
               choices(SIZES.map(([z]) => z), app.settings.textSize, sizeName, (o) => update({ textSize: o })),
-              "Размер текста в записях",
+              t("Размер текста в записях"),
+            )}
+          </div>
+          <div class="row stacked">
+            <div class="name">{t("Язык интерфейса")}</div>
+            {@render chips(
+              choices<"ru" | "en">(["ru", "en"], language.current, (o) => o === "ru" ? t("Русский") : "English", setLanguage),
+              t("Язык интерфейса"),
             )}
           </div>
         {/if}

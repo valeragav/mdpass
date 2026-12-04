@@ -6,6 +6,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { api, errorText, type ConflictView, type EntryView } from "./api";
 import { go } from "./nav.svelte";
 import { showToast } from "./toast.svelte";
+import { t } from "./language.svelte";
 
 interface VaultState {
   entries: EntryView[];
@@ -90,7 +91,7 @@ export async function deleteEntry(entryId: number, title: string) {
   await api.deleteEntry(entryId);
   for (const key of Object.keys(vault.revealed)) if (key.startsWith(`${entryId}:`)) delete vault.revealed[key];
   await loadEntries();
-  showToast(`Запись «${title}» удалена`);
+  showToast(`${t("Запись")} «${title}» ${t("удалена")}`);
 }
 
 /// Избранное по порядку: сначала записи с номером, по возрастанию, потом без номера,
@@ -103,7 +104,7 @@ export function favoritesInOrder(entries: EntryView[]): EntryView[] {
 export async function toggleFavorite(entry: EntryView) {
   await api.setFavorite(entry.id, !entry.favorite);
   await loadEntries();
-  showToast(entry.favorite ? `«${entry.title}» убрана из избранного` : `«${entry.title}» добавлена в избранное`);
+  showToast(entry.favorite ? `«${entry.title}» ${t("убрана из избранного")}` : `«${entry.title}» ${t("добавлена в избранное")}`);
 }
 
 /// Стирает записи из памяти интерфейса и показывает экран разблокировки.

@@ -4,6 +4,7 @@
   import { showToast } from "../../lib/toast.svelte";
   import Button from "../../lib/ui/Button.svelte";
   import ConfirmDialog from "../../lib/ui/ConfirmDialog.svelte";
+  import { t } from "../../lib/language.svelte";
 
   let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
@@ -28,7 +29,7 @@
     error = null;
     try {
       app.vault = await api.renameVault(name);
-      showToast(`Файл переименован: ${app.vault.name}`);
+      showToast(`${t("Файл переименован:")} ${app.vault.name}`);
       onclose();
     } catch (err) {
       error = errorText(err);
@@ -38,7 +39,7 @@
   }
 </script>
 
-<ConfirmDialog {open} title="Переименовать хранилище" icon="edit" oncancel={onclose}>
+<ConfirmDialog {open} title={t("Переименовать хранилище")} icon="edit" oncancel={onclose}>
   <form
     class="form"
     onsubmit={(e) => {
@@ -46,9 +47,9 @@
       save();
     }}
   >
-    <p>Файл останется в той же папке, резервные копии переедут вместе с ним.</p>
+    <p>{t("Файл останется в той же папке, резервные копии переедут вместе с ним.")}</p>
     <label class="field">
-      <span>Имя файла</span>
+      <span>{t("Имя файла")}</span>
       <span class="input-row">
         <!-- svelte-ignore a11y_autofocus -->
         <input class="input mono" bind:value={name} spellcheck="false" autofocus />
@@ -58,8 +59,8 @@
     {#if error}<p class="bad" role="alert">{error}</p>{/if}
   </form>
   {#snippet actions()}
-    <Button onclick={onclose}>Отмена</Button>
-    <Button variant="primary" disabled={!canSave} onclick={save}>{busy ? "Переименовываем…" : "Переименовать"}</Button>
+    <Button onclick={onclose}>{t("Отмена")}</Button>
+    <Button variant="primary" disabled={!canSave} onclick={save}>{busy ? t("Переименовываем…") : t("Переименовать")}</Button>
   {/snippet}
 </ConfirmDialog>
 

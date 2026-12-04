@@ -1,7 +1,8 @@
 <script lang="ts" module>
+  import type { Translation } from "../language.svelte";
   export type Protection = "strong" | "weak" | "none";
 
-  export const PROTECTION_LABEL: Record<Protection, string> = {
+  export const PROTECTION_LABEL: Record<Protection, Translation> = {
     strong: "Надёжное шифрование",
     weak: "Слабое шифрование",
     none: "Без шифрования",
@@ -10,17 +11,18 @@
 
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { t } from "../language.svelte";
 
   let { value = $bindable() }: { value: Protection } = $props();
 
-  const OPTIONS: { id: Protection; title: string; text: string }[] = [
+  const OPTIONS: { id: Protection; title: Translation; text: Translation }[] = [
     { id: "strong", title: "Надёжное", text: "Открывается около секунды. Подобрать пароль очень дорого" },
     { id: "weak", title: "Слабое", text: "Открывается мгновенно. Короткий пароль подбирается быстро" },
     { id: "none", title: "Без шифрования", text: "Обычный .md-файл. Прочитает любой, у кого есть файл" },
   ];
 </script>
 
-<div class="picker" role="radiogroup" aria-label="Защита файла">
+<div class="picker" role="radiogroup" aria-label={t("Защита файла")}>
   {#each OPTIONS as option (option.id)}
     <button
       type="button"
@@ -31,8 +33,8 @@
       aria-checked={value === option.id}
       onclick={() => (value = option.id)}
     >
-      <span class="title">{option.title}</span>
-      <span class="text">{option.text}</span>
+      <span class="title">{t(option.title)}</span>
+      <span class="text">{t(option.text)}</span>
     </button>
   {/each}
 </div>
@@ -40,10 +42,10 @@
 {#if value === "none"}
   <p class="warn">
     <Icon name="warning" size={18} color="var(--danger)" />
-    <span>Пароли будут лежать в файле открытым текстом. Подходит только для того, что не жалко показать.</span>
+    <span>{t("Пароли будут лежать в файле открытым текстом. Подходит только для того, что не жалко показать.")}</span>
   </p>
 {:else if value === "weak"}
-  <p class="note">Выбирайте длинную фразу: слабое шифрование держится в основном на длине пароля.</p>
+  <p class="note">{t("Выбирайте длинную фразу: слабое шифрование держится в основном на длине пароля.")}</p>
 {/if}
 
 <style>

@@ -9,6 +9,7 @@
   import Toast from "./lib/ui/Toast.svelte";
   import { forgetEntries, loadEntries, vault } from "./lib/vault.svelte";
   import ConflictDialog from "./lib/ui/ConflictDialog.svelte";
+  import { t } from "./lib/language.svelte";
   import { setSyncStatus } from "./lib/cloud.svelte";
   import type { SyncStatus } from "./lib/api";
   import Backups from "./screens/Backups.svelte";
@@ -62,15 +63,15 @@
       // Новую запись можно сохранить ещё раз из той же формы. У правки существующей
       // записи номер записи после перечитывания другой, поэтому — к списку.
       if (app.screen === "new-entry") {
-        showToast("Файл перечитан. Нажмите «Сохранить запись» ещё раз");
+        showToast(t("Файл перечитан. Нажмите «Сохранить запись» ещё раз"));
       } else {
         go("main");
-        showToast("Файл перечитан. Повторите последнее изменение");
+        showToast(t("Файл перечитан. Повторите последнее изменение"));
       }
     } catch (err) {
       if (isCommandError(err) && (err.kind === "wrongPassphrase" || err.kind === "passphraseRequired")) {
         forgetEntries();
-        showToast("Файл перешифровали другим паролем: откройте его заново");
+        showToast(t("Файл перешифровали другим паролем: откройте его заново"));
       } else {
         showToast(errorText(err));
       }
@@ -83,14 +84,14 @@
   onMount(() => {
     const unlisten = listen<string>("vault-locked", (event) => {
       forgetEntries();
-      showToast(event.payload === "minimized" ? "Хранилище заблокировано: окно свернули" : "Хранилище заблокировано из-за бездействия");
+      showToast(event.payload === "minimized" ? t("Хранилище заблокировано: окно свернули") : t("Хранилище заблокировано из-за бездействия"));
     });
     // Синхронизация поменяла записи. На других экранах список перечитается, когда
     // вернутся к нему: главный экран перечитывает его сам.
     const unlistenChanged = listen("vault-changed", async () => {
       if (app.screen !== "main") return;
       await loadEntries();
-      showToast("Подтянуты изменения из облака");
+      showToast(t("Подтянуты изменения из облака"));
     });
     const unlistenStatus = listen<SyncStatus>("cloud-status", (event) => setSyncStatus(event.payload));
     init();
@@ -138,14 +139,12 @@
 
 <Toast />
 
-<ConfirmDialog open={changedOnDisk} title="Файл изменён вне приложения" oncancel={() => (changedOnDisk = false)}>
-  Файл обновила синхронизация или другая копия mdpass, и объединить изменения не получилось: файл перешифровали другим
-  паролем, удалили или он не читается. Последнее изменение не записано, чтобы не затереть чужие правки. Перечитайте
-  файл и повторите изменение.
+<ConfirmDialog open={changedOnDisk} title={t("Файл изменён вне приложения")} oncancel={() => (changedOnDisk = false)}>
+  {t("Файл обновила синхронизация или другая копия mdpass, и объединить изменения не получилось: файл перешифровали другим паролем, удалили или он не читается. Последнее изменение не записано, чтобы не затереть чужие правки. Перечитайте файл и повторите изменение.")}
   {#snippet actions()}
-    <Button onclick={() => (changedOnDisk = false)}>Позже</Button>
+    <Button onclick={() => (changedOnDisk = false)}>{t("Позже")}</Button>
     <Button variant="primary" autofocus disabled={reloading} onclick={reloadVault}>
-      {reloading ? "Перечитываем…" : "Перечитать файл"}
+      {reloading ? t("Перечитываем…") : t("Перечитать файл")}
     </Button>
   {/snippet}
 </ConfirmDialog>

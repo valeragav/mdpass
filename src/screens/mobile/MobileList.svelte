@@ -3,12 +3,13 @@
   // под ней — та же панель, что на компьютере: поиск, теги, избранное, разделы
   // с подразделами и «Новая запись». Запись открывается отдельным экраном.
   import type { EntryView } from "../../lib/api";
-  import { cloud, refreshCloud, statusText } from "../../lib/cloud.svelte";
+  import SyncIndicator from "../../lib/ui/SyncIndicator.svelte";
   import { go } from "../../lib/nav.svelte";
   import IconButton from "../../lib/ui/IconButton.svelte";
   import Logo from "../../lib/ui/Logo.svelte";
   import { lockVault } from "../../lib/vault.svelte";
   import Sidebar from "../main/Sidebar.svelte";
+  import { t } from "../../lib/language.svelte";
 
   interface Props {
     /// Записи после поиска и тега.
@@ -19,26 +20,17 @@
 
   let { visible, query = $bindable(), tag = $bindable() }: Props = $props();
 
-  refreshCloud();
-
-  /// Статус синхронизации — только если хранилище связано с облаком.
-  let status = $derived(cloud.view?.linked ? { text: statusText(cloud.view.status), kind: cloud.view.status.kind } : null);
 </script>
 
 <div class="screen">
   <header>
     <div class="heading">
       <Logo />
-      {#if status}
-        <span class="status">
-          <span class="dot {status.kind}" aria-hidden="true"></span>
-          {status.text}
-        </span>
-      {/if}
+      <SyncIndicator />
     </div>
     <div class="actions">
-      <IconButton icon="lock" label="Заблокировать" onclick={lockVault} />
-      <IconButton icon="settings" label="Настройки" onclick={() => go("settings")} />
+      <IconButton icon="lock" label={t("Заблокировать")} onclick={lockVault} />
+      <IconButton icon="settings" label={t("Настройки")} onclick={() => go("settings")} />
     </div>
   </header>
   <Sidebar {visible} bind:query bind:tag />
@@ -69,36 +61,6 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-  }
-
-  .status {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-
-  .dot {
-    width: 7px;
-    height: 7px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--text-subtle);
-  }
-
-  .dot.synced {
-    background: #5bc2a8;
-  }
-
-  .dot.syncing {
-    background: var(--info);
-  }
-
-  .dot.offline,
-  .dot.needsLogin,
-  .dot.failed {
-    background: var(--danger);
   }
 
   .actions {

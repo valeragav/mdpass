@@ -8,6 +8,7 @@
   import Icon from "../../lib/ui/Icon.svelte";
   import FieldRow from "./FieldRow.svelte";
   import Crumb from "./Crumb.svelte";
+  import { language, t } from "../../lib/language.svelte";
 
   interface Props {
     /// Выбранный раздел.
@@ -75,7 +76,7 @@
   <div class="content scroll">
     <div class="inner">
       {#if entries.length === 0}
-        <p class="hint">Прямо в этом разделе записей нет{subsections.length > 0 ? ", только подразделы" : ""}</p>
+        <p class="hint">{t("Прямо в этом разделе записей нет")}{subsections.length > 0 ? t(", только подразделы") : ""}</p>
       {/if}
       {#each entries as entry (entry.id)}
         {@const start = layout.starts.get(entry.id) ?? 0}
@@ -102,12 +103,12 @@
               {/each}
             </div>
           {:else}
-            <p class="hint">В записи нет полей</p>
+            <p class="hint">{t("В записи нет полей")}</p>
           {/if}
         </section>
       {/each}
       {#if subsections.length > 0}
-        <nav class="subs" aria-label="Подразделы">
+        <nav class="subs" aria-label={t("Подразделы")}>
           {#each subsections as sub, pos (sub.name)}
             <button
               type="button"
@@ -121,7 +122,7 @@
             >
               <span class="chevron" aria-hidden="true"><Icon name="chevron" size={14} stroke={2} /></span>
               <span class="sub-name mono">{sub.name}</span>
-              <span class="sub-count">{sub.count} {plural(sub.count, ["запись", "записи", "записей"])}</span>
+              <span class="sub-count">{sub.count} {language.current === "en" ? (sub.count === 1 ? t("запись") : t("записи")) : plural(sub.count, ["запись", "записи", "записей"])}</span>
             </button>
           {/each}
         </nav>

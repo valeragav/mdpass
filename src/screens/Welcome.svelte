@@ -11,6 +11,7 @@
   import RecentVaults from "../lib/ui/RecentVaults.svelte";
   import CloudOpen from "../lib/ui/CloudOpen.svelte";
   import { IS_MOBILE } from "../lib/platform";
+  import { t } from "../lib/language.svelte";
 
   let fromCloud = $state(false);
 
@@ -64,7 +65,7 @@
   /// «У меня уже есть .md-файл»: сначала создаём хранилище, потом импорт как шаг 2.
   async function createAndImport() {
     if (!canCreate) {
-      error = "Сначала задайте файл хранилища и мастер-пароль: импорт пойдёт в новое хранилище";
+      error = t("Сначала задайте файл хранилища и мастер-пароль: импорт пойдёт в новое хранилище");
       existing = false;
       return;
     }
@@ -110,17 +111,17 @@
 
   <form class="card" onsubmit={create}>
     <div class="intro">
-      <h1>Создайте хранилище</h1>
-      <p>Все записи лежат в одном файле. Внутри обычный Markdown.</p>
+      <h1>{t("Создайте хранилище")}</h1>
+      <p>{t("Все записи лежат в одном файле. Внутри обычный Markdown.")}</p>
     </div>
 
     <div class="field">
-      <span class="label">Файл хранилища</span>
+      <span class="label">{t("Файл хранилища")}</span>
       <!-- На телефоне хранилище всегда в папке приложения: место не выбирается. -->
       <FileChip
-        label={(IS_MOBILE ? file?.name : file?.display) ?? "Выберите, где сохранить файл"}
+        label={(IS_MOBILE ? file?.name : file?.display) ?? t("Выберите, где сохранить файл")}
         onpick={IS_MOBILE ? undefined : pickFile}
-        pickLabel="Выбрать место"
+        pickLabel={t("Выбрать место")}
       />
       {#if error}
         <p class="error" role="alert">
@@ -128,7 +129,7 @@
           <span>
             {error}
             {#if existing}
-              <button type="button" class="link" onclick={unlockExisting}>Открыть этот файл</button>
+              <button type="button" class="link" onclick={unlockExisting}>{t("Открыть этот файл")}</button>
             {/if}
           </span>
         </p>
@@ -136,48 +137,48 @@
     </div>
 
     <div class="field">
-      <span class="label">Защита файла</span>
+      <span class="label">{t("Защита файла")}</span>
       <ProtectionPicker bind:value={protection} />
     </div>
 
     {#if encrypted}
     <div class="field">
-      <label for="m1">Мастер-пароль</label>
-      <PasswordInput id="m1" bind:value={master} placeholder="Лучше длинная фраза из нескольких слов" autofocus />
+      <label for="m1">{t("Мастер-пароль")}</label>
+      <PasswordInput id="m1" bind:value={master} placeholder={t("Лучше длинная фраза из нескольких слов")} autofocus />
       <div class="meter">
         <div class="bars" aria-hidden="true">
           {#each [0, 1, 2, 3] as i (i)}
             <div class="bar" style:background={i < meter.score ? barColor : "var(--bg-hover-strong)"}></div>
           {/each}
         </div>
-        <span class="meter-label" aria-live="polite">{meter.label}</span>
+        <span class="meter-label" aria-live="polite">{meter.label ? t(meter.label) : ""}</span>
       </div>
       {#if tooShort}
-        <span class="note">Не короче {minLength} символов</span>
+        <span class="note">{t("Не короче")} {minLength} {t("символов")}</span>
       {/if}
     </div>
 
     <div class="field">
-      <label for="m2">Повторите пароль</label>
-      <PasswordInput id="m2" bind:value={repeat} placeholder="Ещё раз" invalid={mismatch} />
+      <label for="m2">{t("Повторите пароль")}</label>
+      <PasswordInput id="m2" bind:value={repeat} placeholder={t("Ещё раз")} invalid={mismatch} />
       {#if mismatch}
-        <span class="note bad">Пароли не совпадают</span>
+        <span class="note bad">{t("Пароли не совпадают")}</span>
       {/if}
     </div>
 
     <div class="warning">
       <Icon name="warning" size={18} color="var(--accent)" />
-      <span>Мастер-пароль нельзя восстановить. Если вы его забудете, расшифровать данные не получится.</span>
+      <span>{t("Мастер-пароль нельзя восстановить. Если вы его забудете, расшифровать данные не получится.")}</span>
     </div>
     {/if}
 
     <div class="actions">
       <Button variant="primary" type="submit" full disabled={!canCreate}>
-        {busy ? "Создаём…" : "Создать хранилище"}
+        {busy ? t("Создаём…") : t("Создать хранилище")}
       </Button>
-      <Button icon="import" full onclick={createAndImport}>У меня уже есть .md-файл</Button>
-      <Button variant="ghost" size="sm" full onclick={openExisting}>Открыть существующее хранилище</Button>
-      <Button variant="ghost" size="sm" full onclick={() => (fromCloud = true)}>Открыть из облака</Button>
+      <Button icon="import" full onclick={createAndImport}>{t("У меня уже есть .md-файл")}</Button>
+      <Button variant="ghost" size="sm" full onclick={openExisting}>{t("Открыть существующее хранилище")}</Button>
+      <Button variant="ghost" size="sm" full onclick={() => (fromCloud = true)}>{t("Открыть из облака")}</Button>
     </div>
   </form>
 
