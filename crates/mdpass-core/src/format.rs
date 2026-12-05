@@ -152,6 +152,12 @@ pub struct EntryDraft {
     pub favorite: Favorite,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum EntryPlacement {
+    First,
+    After(EntryId),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormatError {
     EmptyTitle,
@@ -419,10 +425,14 @@ impl Document {
     }
 
     pub fn add(&mut self, draft: EntryDraft) -> Result<EntryId, FormatError> {
+        self.add_at(draft, None)
+    }
+
+    pub fn add_at(&mut self, draft: EntryDraft, placement: Option<EntryPlacement>) -> Result<EntryId, FormatError> {
         let draft = normalize(draft)?;
         let mut work = self.clone();
         let id = work.new_id();
-        work.insert_entry(id, draft, Vec::new())?;
+        work.insert_entry(id, draft, Vec::new(), placement)?;
         *self = work;
         Ok(id)
     }
@@ -450,7 +460,7 @@ impl Document {
             let extra = std::mem::take(&mut entry.extra);
             work.nodes.remove(index);
             work.remove_if_empty(&current_path);
-            work.insert_entry(id, draft, extra)?;
+            work.insert_entry(id, draft, extra, None)?;
         }
         *self = work;
         Ok(())
@@ -754,9 +764,26 @@ impl Document {
         }
     }
 
-    fn insert_entry(&mut self, id: EntryId, draft: EntryDraft, extra: Vec<String>) -> Result<(), FormatError> {
+    fn insert_entry(
+        &mut self,
+        id: EntryId,
+        draft: EntryDraft,
+        extra: Vec<String>,
+        placement: Option<EntryPlacement>,
+    ) -> Result<(), FormatError> {
         let parent = self.ensure_section(&draft.path)?;
-        let pos = self.entry_slot(parent);
+        let pos = match placement {
+            Some(EntryPlacement::First) => {
+                let start = parent.map_or(0, |p| p + 1);
+                let end = parent.map_or(self.nodes.len(), |p| self.subtree_end(p));
+                (start..end).find(|&i| !matches!(self.nodes[i], Node::Text(_))).unwrap_or(end)
+            }
+            Some(EntryPlacement::After(anchor)) => self
+                .entry_index(anchor)
+                .filter(|&i| self.node_paths()[i] == draft.path)
+                .map_or_else(|| self.entry_slot(parent), |i| i + 1),
+            None => self.entry_slot(parent),
+        };
         let entry = EntryNode {
             id,
             title: draft.title,

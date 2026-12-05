@@ -4,7 +4,7 @@
 //! только по явному действию: «показать» или «скопировать».
 
 use mdpass_core::backup::BackupKind;
-use mdpass_core::format::{Document, Entry, EntryDraft, EntryId, Favorite, Field, FormatError};
+use mdpass_core::format::{Document, Entry, EntryDraft, EntryId, EntryPlacement, Favorite, Field, FormatError};
 use mdpass_core::password;
 use mdpass_core::vault::Merged;
 use serde::{Deserialize, Serialize};
@@ -237,12 +237,27 @@ pub(crate) fn edit_with<T: AfterMerge>(
     Ok(result.after_merge(&merged))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AddPlacement {
+    First,
+    After(u64),
+}
+
 #[tauri::command]
-pub async fn add_entry(state: State<'_, AppState>, draft: DraftInput) -> Result<u64, CommandError> {
+pub async fn add_entry(
+    state: State<'_, AppState>,
+    draft: DraftInput,
+    placement: Option<AddPlacement>,
+) -> Result<u64, CommandError> {
     let state = state.inner().clone();
     run_blocking(move || {
         let mut session = state.lock();
-        edit(&mut session, BackupKind::Add, |doc| doc.add(draft.into_draft(None))).map(EntryId::get)
+        let placement = placement.map(|position| match position {
+            AddPlacement::First => EntryPlacement::First,
+            AddPlacement::After(id) => EntryPlacement::After(EntryId::from_raw(id)),
+        });
+        edit(&mut session, BackupKind::Add, |doc| doc.add_at(draft.into_draft(None), placement)).map(EntryId::get)
     })
     .await
 }

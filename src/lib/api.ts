@@ -146,6 +146,8 @@ export interface FieldInput {
   keepFrom: number | null;
 }
 
+export type EntryPlacement = "first" | { after: number };
+
 export interface DraftInput {
   path: string[];
   title: string;
@@ -312,7 +314,7 @@ export const api = {
   cloudDownload: (name: string, path: string) => invoke<VaultFile>("cloud_download", { name, path }),
   revealField: (entryId: number, field: number) => invoke<string>("reveal_field", { entryId, field }),
   copyField: (entryId: number, field: number) => invoke<void>("copy_field", { entryId, field }),
-  addEntry: (draft: DraftInput) => call<number>("add_entry", { draft }),
+  addEntry: (draft: DraftInput, placement: EntryPlacement | null = null) => call<number>("add_entry", { draft, placement }),
   updateEntry: (entryId: number, draft: DraftInput) => call<void>("update_entry", { entryId, draft }),
   deleteEntry: (entryId: number) => call<void>("delete_entry", { entryId }),
   setFavorite: (entryId: number, favorite: boolean) => call<void>("set_favorite", { entryId, favorite }),

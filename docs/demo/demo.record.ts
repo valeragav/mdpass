@@ -78,8 +78,9 @@ test("демо mdpass", async ({ page }) => {
   await page.waitForTimeout(400);
 
   // Все разделы разом.
-  await click(page, page.getByRole("button", { name: "Свернуть все" }), 900);
-  await click(page, page.getByRole("button", { name: "Развернуть все" }), 700);
+  const allEntries = page.getByRole("button", { name: "Все записи", exact: true });
+  await click(page, allEntries, 900);
+  await click(page, allEntries, 700);
 
   // Перетаскивание записи в другой раздел.
   const pochta = list.getByRole("button", { name: /почта/ });
@@ -93,7 +94,8 @@ test("демо mdpass", async ({ page }) => {
   await page.waitForTimeout(1100);
 
   // Новая запись в выбранном разделе: генератор пароля и порядок полей перетаскиванием.
-  await click(page, site, 400);
+  await moveTo(page, site);
+  await site.click({ button: "right" });
   await click(page, page.getByRole("button", { name: "Новая запись" }), 700);
   await page.getByLabel("Название").pressSequentially("web-03 (тест)", { delay: 60 });
   await click(page, page.getByLabel("Значение поля ssh"), 100);

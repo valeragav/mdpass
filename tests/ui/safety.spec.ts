@@ -95,7 +95,7 @@ test("запоздавший показ не возвращает секрет �
 
 test("отменённая генерация не возвращает пароль в заново открытый диалог", async ({ page }) => {
   await unlock(page);
-  await page.getByRole("button", { name: "Новая запись" }).click();
+  await page.keyboard.press("Control+n");
   await delayReveal(page, "generate_password");
   await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
   const dialog = page.getByRole("dialog", { name: "Генератор пароля" });
@@ -129,7 +129,7 @@ test("запоздавший показ не заменяет применённ
 test("выход из редактора после подтверждения закрытия имеет разрешение Tauri", async ({ page }) => {
   await unlock(page);
   await emulateTauriWindow(page);
-  await page.getByRole("button", { name: "Новая запись" }).click();
+  await page.keyboard.press("Control+n");
   await page.getByLabel("Название").fill("черновик перед закрытием");
   await page.evaluate(() => {
     const w = window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } };

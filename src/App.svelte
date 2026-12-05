@@ -56,9 +56,11 @@
   whenChangedOnDisk(() => (changedOnDisk = true));
 
   async function reloadVault() {
+    if (reloading) return;
     reloading = true;
     try {
       await api.reloadVault();
+      app.newEntryPlacement = null;
       await loadEntries();
       // Новую запись можно сохранить ещё раз из той же формы. У правки существующей
       // записи номер записи после перечитывания другой, поэтому — к списку.
@@ -130,7 +132,7 @@
 {:else if app.screen === "backups"}
   <Backups />
 {:else if app.screen === "new-entry"}
-  <EntryEditor entry={null} />
+  <EntryEditor entry={null} placement={app.newEntryPlacement} />
 {:else if app.screen === "edit-entry"}
   {#key vault.selectedId}
     <EntryEditor entry={vault.entries.find((e) => e.id === vault.selectedId) ?? null} />

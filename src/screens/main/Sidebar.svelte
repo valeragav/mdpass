@@ -27,14 +27,13 @@
 <script lang="ts">
   import { t } from "../../lib/language.svelte";
   import { layout, openDetail } from "../../lib/layout.svelte";
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { api, errorText, type EntryView } from "../../lib/api";
   import { app, go } from "../../lib/nav.svelte";
   import { showToast } from "../../lib/toast.svelte";
-  import Button from "../../lib/ui/Button.svelte";
   import Icon from "../../lib/ui/Icon.svelte";
   import { isNavKey, keyNav, scrollToCursor } from "../../lib/keys.svelte";
-  import { collapsed, entryHint, favoritesInOrder, loadEntries, vault } from "../../lib/vault.svelte";
+  import { collapsed, entryHint, favoritesInOrder, loadEntries, pathKey, vault } from "../../lib/vault.svelte";
 
   interface Props {
     /// Записи после поиска и фильтра по тегу.
@@ -55,7 +54,6 @@
   type FoldersRow = { kind: "folders"; key: string };
   type NavRow = Row | FavHeadRow | FavRow | FoldersRow;
 
-  const pathKey = (path: string[]) => path.join("\u0000");
   const startsWith = (path: string[], prefix: string[]) => prefix.every((part, i) => path[i] === part);
 
   // Записи идут в порядке файла. Заголовок раздела ставим там, где путь меняется.
@@ -111,6 +109,14 @@
   // Все разделы списка разом: свернуть или, если уже все свёрнуты, развернуть.
   let groupKeys = $derived([...new Set(rows.filter((r) => r.kind === "group").map((r) => pathKey(r.path)))]);
   let allCollapsed = $derived(groupKeys.length > 0 && groupKeys.every((key) => collapsed.has(key)));
+  let foldersAction = $derived(allCollapsed ? t("Развернуть все") : t("Свернуть все"));
+
+  function entryIcon(title: string) {
+    const name = title.trim().toLowerCase();
+    if (name === "github" || name === "github.com") return "lucide-github";
+    if (name === "gitlab" || name === "gitlab.com") return "lucide-gitlab";
+    return "lucide-key-round";
+  }
 
   function toggleAll() {
     if (allCollapsed) collapsed.clear();
@@ -192,6 +198,18 @@
   // → раскрывает весь список, ← сворачивает, Enter переключает. На «Свернуть все»
   // → разворачивает все разделы, ← сворачивает, Enter переключает.
   function onKey(event: KeyboardEvent) {
+    if (contextMenu?.matches(":popover-open")) return;
+    if ((event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) &&
+      keyNav.zone === "list" && !(event.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]")) {
+      const row = navRows.find(isCurrent);
+      const anchor = [...(aside?.querySelectorAll<HTMLElement>("[data-nav]") ?? [])].find((el) => el.dataset.nav === row?.key) ?? list;
+      if (anchor) {
+        event.preventDefault();
+        const rect = anchor.getBoundingClientRect();
+        showContextMenu(rect.left + 8, rect.bottom, row);
+      }
+      return;
+    }
     if (toggleAllByKey(event)) return;
     if (moveFavoriteByKey(event)) return;
     if (keyNav.zone !== "list" || !isNavKey(event) || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -445,6 +463,34 @@
 
   let list: HTMLElement | undefined = $state();
   let aside: HTMLElement | undefined = $state();
+  let contextMenu: HTMLDivElement;
+  let contextRow = $state<Row | FavRow>();
+
+  async function showContextMenu(x: number, y: number, row?: NavRow, above = false) {
+    contextRow = row?.kind === "group" || row?.kind === "entry" || row?.kind === "fav" ? row : undefined;
+    await tick();
+    if (!contextMenu?.isConnected) return;
+    contextMenu.showPopover();
+    const { offsetWidth: width, offsetHeight: height } = contextMenu;
+    contextMenu.style.left = `${Math.max(4, Math.min(above ? x - width : x, window.innerWidth - width - 4))}px`;
+    contextMenu.style.top = `${Math.max(4, Math.min(above ? y - height : y, window.innerHeight - height - 4))}px`;
+    contextMenu.querySelector("button")?.focus({ preventScroll: true });
+  }
+
+  function onContextMenu(event: MouseEvent) {
+    if (dragging || pending?.touch) {
+      event.preventDefault();
+      return;
+    }
+    const target = event.target as Element;
+    if (!target.closest(".list, .favorites")) return;
+    event.preventDefault();
+    const key = target.closest<HTMLElement>("[data-nav]")?.dataset.nav;
+    const favorite = favorites.find((entry) => `f:${entry.id}` === key);
+    const row = favorite ? { kind: "fav" as const, key: `f:${favorite.id}`, entry: favorite } : rows.find((row) => row.key === key);
+    showContextMenu(event.clientX, event.clientY, row);
+  }
+
   let pending: { dragged: Dragged; label: string; x: number; y: number; touch: boolean } | null = null;
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
   let dragging = $state<{ dragged: Dragged; label: string } | null>(null);
@@ -628,10 +674,7 @@
 <svelte:window onkeydown={onKey} />
 
 <aside
-  oncontextmenu={(e) => {
-    // Долгое нажатие пальцем — это перетаскивание, а не меню.
-    if (dragging || pending?.touch) e.preventDefault();
-  }}
+  oncontextmenu={onContextMenu}
   class:dragging={dragging !== null}
   class:resizing
   class:narrow={layout.narrow}
@@ -657,7 +700,7 @@
   {/if}
   <div class="top">
     <div class="search">
-      <Icon name="search" color="var(--text-subtle)" />
+      <Icon name="lucide-search" color="var(--text-subtle)" />
       <input
         type="search"
         bind:value={query}
@@ -696,29 +739,34 @@
 
   {#if favorites.length > 0}
     <nav class="favorites" aria-label={t("Избранное")}>
-      {#if favoritesLong || layout.narrow}
-        <button
-          type="button"
-          class="fav-head mono"
-          class:on={cursorIn === "fav-head"}
-          data-nav="fav-head"
-          aria-expanded={layout.narrow ? !favoritesHidden : favoritesOpen}
-          onclick={() => {
-            keyNav.zone = "list";
-            cursorIn = "fav-head";
-            if (layout.narrow) setHidden(!favoritesHidden);
-            else favoritesOpen = !favoritesOpen;
-          }}
-        >
-          <span class="chevron" class:open={layout.narrow ? !favoritesHidden : favoritesOpen} aria-hidden="true"
-            ><Icon name="chevron" size={14} stroke={2} /></span
+      {#snippet favoriteLabel()}
+        <span class="section-icon"><Icon name="lucide-star" size={18} /></span>
+        <span class="label">{t("Избранное")}</span>
+      {/snippet}
+      <div class="favorite-heading scroll">
+        {#if favoritesLong || layout.narrow}
+          <button
+            type="button"
+            class="list-head"
+            class:on={cursorIn === "fav-head"}
+            data-nav="fav-head"
+            aria-expanded={layout.narrow ? !favoritesHidden : favoritesOpen}
+            onclick={() => {
+              keyNav.zone = "list";
+              cursorIn = "fav-head";
+              if (layout.narrow) setHidden(!favoritesHidden);
+              else favoritesOpen = !favoritesOpen;
+            }}
           >
-          <Icon name="star" size={12} stroke={2} fill="currentColor" />
-          <span class="label">{t("Избранное")}</span>
-        </button>
-      {:else}
-        <div class="fav-head mono"><Icon name="star" size={12} stroke={2} fill="currentColor" />{t("Избранное")}</div>
-      {/if}
+            {@render favoriteLabel()}
+            <span class="chevron head-chevron" class:collapsed={layout.narrow ? favoritesHidden : !favoritesOpen}>
+              <Icon name="lucide-chevron-right" size={14} stroke={2} />
+            </span>
+          </button>
+        {:else}
+          <div class="list-head">{@render favoriteLabel()}</div>
+        {/if}
+      </div>
       {#if !(layout.narrow && favoritesHidden)}
         <div class="fav-scroll scroll" class:open={favoritesOpen && !layout.narrow} bind:this={favBox}>
           {#each favorites as entry (entry.id)}
@@ -739,6 +787,7 @@
                 keyNav.zone = "list";
               }}
             >
+              <Icon name={entryIcon(entry.title)} />
               <span class="title">{entry.title}</span>
               <span class="hint mono">{entry.path.join(" / ")}</span>
             </button>
@@ -749,28 +798,29 @@
   {/if}
   <div class="list scroll" bind:this={list}>
     <nav aria-label={t("Записи")}>
-      {#if groupKeys.length > 0}
-        <!-- Кнопка висит поверх списка в правом верхнем углу: строки не занимает
-             и при прокрутке остаётся на месте. Во время поиска разделы всегда
-             раскрыты, поэтому она недоступна. -->
-        <div class="sections-tools">
-          <button
-            type="button"
-            class="link folders"
-            class:on={cursorIn === "folders"}
-            title="Ctrl+Shift+E"
-            data-nav="folders"
-            disabled={filtering}
-            onclick={() => {
-              keyNav.zone = "list";
-              cursorIn = "folders";
-              toggleAll();
-            }}
-          >
-            <Icon name="chevron" size={12} stroke={2} />
-            {allCollapsed ? t("Развернуть все") : t("Свернуть все")}
-          </button>
-        </div>
+      {#if !empty}
+        <button
+          type="button"
+          class="list-head folders"
+          class:on={cursorIn === "folders"}
+          title={groupKeys.length > 0 && !filtering ? `${foldersAction} (Ctrl+Shift+E)` : undefined}
+          data-nav="folders"
+          aria-expanded={groupKeys.length > 0 ? filtering || !allCollapsed : undefined}
+          disabled={filtering || groupKeys.length === 0}
+          onclick={() => {
+            keyNav.zone = "list";
+            cursorIn = "folders";
+            toggleAll();
+          }}
+        >
+          <span class="section-icon"><Icon name="lucide-folder" size={18} /></span>
+          <span class="label">{t("Все записи")}</span>
+          {#if groupKeys.length > 0}
+            <span class="chevron head-chevron" class:collapsed={allCollapsed && !filtering}>
+              <Icon name="lucide-chevron-right" size={14} stroke={2} />
+            </span>
+          {/if}
+        </button>
       {/if}
       {#if empty}
         <p class="none">{t("Записей пока нет")}</p>
@@ -813,7 +863,8 @@
               vault.selectedSection = row.path;
             }}
           >
-            <span class="chevron" class:open aria-hidden="true"><Icon name="chevron" size={14} stroke={2} /></span>
+            <span class="chevron" class:open aria-hidden="true"><Icon name="lucide-chevron-right" size={14} stroke={2} /></span>
+            <span class="section-icon"><Icon name="lucide-folder" size={16} /></span>
             <span class="label">{row.label}</span>
           </button>
         {:else}
@@ -836,6 +887,7 @@
               keyNav.zone = "list";
             }}
           >
+            <Icon name={entryIcon(row.entry.title)} />
             <span class="title">{row.entry.title}</span>
             <span class="hint mono">{entryHint(row.entry)}</span>
           </button>
@@ -844,8 +896,38 @@
     </nav>
   </div>
 
-  <div class="bottom">
-    <Button variant="primary" size="sm" icon="plus" full onclick={() => go("new-entry")}>{t("Новая запись")}</Button>
+  {#if layout.narrow}
+    <button type="button" class="mobile-actions" aria-label={t("Меню записей")}
+      onclick={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        void showContextMenu(rect.right, rect.top - 8, undefined, true);
+      }}>
+      <Icon name="lucide-ellipsis" size={22} />
+    </button>
+  {/if}
+
+  <div class="context-actions" popover bind:this={contextMenu} role="group" aria-label={t("Меню записей")}>
+    {#if contextRow}
+      <button type="button" onclick={() => {
+        contextMenu.hidePopover();
+        select(contextRow);
+        keyNav.zone = "list";
+        openDetail();
+      }}><Icon name="lucide-folder-open" />{t("Открыть")}</button>
+    {/if}
+    <button type="button" onclick={() => {
+      contextMenu.hidePopover();
+      const row = contextRow;
+      if (row) select(row);
+      go("new-entry", row?.kind === "group" ? "first" : row ? { after: row.entry.id } : null);
+    }}><Icon name="lucide-file-plus" />{t("Новая запись")}</button>
+    {#if contextRow && contextRow.kind !== "group"}
+      <button type="button" onclick={() => {
+        contextMenu.hidePopover();
+        select(contextRow);
+        go("edit-entry");
+      }}><Icon name="edit" />{t("Редактировать")}</button>
+    {/if}
   </div>
 </aside>
 
@@ -964,19 +1046,6 @@
     margin-bottom: -8px;
   }
 
-  /* Нулевая высота: кнопка свисает из этой строки поверх списка, а sticky держит
-     её у верхнего края, пока список прокручивается. */
-  .sections-tools {
-    position: sticky;
-    top: 4px;
-    z-index: 3;
-    height: 0;
-    display: flex;
-    justify-content: flex-end;
-    /* С полем кнопки справа (9px) текст кончается там же, где подписи строк. */
-    padding-right: 1px;
-  }
-
   .link {
     font-size: 12px;
     color: var(--accent);
@@ -990,21 +1059,41 @@
     color: var(--text-faint);
   }
 
-  /* Непрозрачный фон и тень: кнопка читается поверх строк под ней. Рамка — тенью,
-     чтобы не сдвигать правый край текста. */
   .folders {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 10px 9px;
-    border-radius: 6px;
-    background: var(--bg-chrome);
-    box-shadow: 0 0 0 1px var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 3;
   }
 
-  /* Курсор стрелок на кнопке */
-  .folders.on {
+  .list-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 28px;
+    padding: 0 10px 0 6px;
+    background: var(--bg-chrome);
+    color: var(--text-strong);
+    text-align: left;
+  }
+
+  button.list-head:hover:not(:disabled),
+  .list-head.on {
     background: color-mix(in srgb, var(--accent) 12%, var(--bg-chrome));
+  }
+
+  .head-chevron {
+    display: inline-flex;
+    transform: rotate(-90deg);
+  }
+
+  .head-chevron.collapsed {
+    transform: rotate(90deg);
+  }
+
+  .section-icon {
+    display: inline-flex;
+    color: var(--accent);
   }
 
   .chip {
@@ -1047,44 +1136,17 @@
     margin-bottom: 4px;
   }
 
-  /* Черта под избранным — с отступами, как строки списка. */
-  .favorites::after {
-    content: "";
-    display: block;
-    margin: 8px 8px 0;
-    border-bottom: 1px solid var(--line);
+  .favorite-heading {
+    overflow: hidden;
+    padding: 0 8px;
+    scrollbar-gutter: stable;
   }
 
-  .fav-head {
-    width: calc(100% - 16px);
-    margin: 0 8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 30px;
-    padding: 0 10px;
-    font-size: 12px;
-    color: var(--accent);
-  }
-
-  button.fav-head {
-    padding-left: 6px;
-    border-radius: 6px;
-  }
-
-  button.fav-head:hover {
-    background: var(--bg-hover);
-  }
-
-  button.fav-head.on {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-  }
-
-  /* Области избранного: 5 строк по 30px, раскрытая — 10. */
+  /* Области избранного: 5 строк по 24px, раскрытая — 10. */
   /* Полоса прокрутки — у края панели, как у списка разделов, и место под неё есть
      всегда: так правые края строк избранного и разделов на одной линии. */
   .fav-scroll {
-    max-height: 150px;
+    max-height: 120px;
     overflow-y: auto;
     padding: 0 8px;
     scrollbar-gutter: stable;
@@ -1092,7 +1154,7 @@
 
   /* В невысоком окне раскрытое избранное не вытесняет разделы. */
   .fav-scroll.open {
-    max-height: min(300px, 40vh);
+    max-height: min(240px, 40vh);
   }
 
   .entry.fav {
@@ -1116,8 +1178,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-top: 8px;
-    height: 30px;
+    height: 24px;
     padding-right: 10px;
     border-radius: 6px;
     font-size: 12px;
@@ -1149,6 +1210,7 @@
   .label {
     flex: 1;
     min-width: 0;
+    font-size: 0.9em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1156,7 +1218,7 @@
 
   .entry {
     width: 100%;
-    height: 30px;
+    height: 25px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1195,6 +1257,8 @@
   }
 
   .title {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1223,13 +1287,64 @@
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
 
-  .bottom {
-    padding: 12px 16px 16px;
-    border-top: 1px solid var(--line);
+  .context-actions {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 4px;
+    min-width: 154px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--bg-panel);
+    color: var(--text);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  }
+
+  .context-actions button {
+    width: 100%;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: 4px;
+  }
+
+  .context-actions button:hover,
+  .context-actions button:focus-visible {
+    background: var(--bg-hover);
+  }
+
+  .mobile-actions {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    z-index: 4;
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    background: var(--bg-panel);
+    color: var(--accent);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.24);
+  }
+
+  aside.narrow .list {
+    padding-bottom: 68px;
+  }
+
+  aside.narrow .fav-scroll {
+    max-height: 150px;
+  }
+
+  aside.narrow .context-actions button {
+    min-height: 44px;
   }
 
   /* Телефон: строки под палец — не ниже 44 пикселей, текст чуть крупнее. */
-  aside.narrow .fav-head,
+  aside.narrow .list-head,
   aside.narrow .group,
   aside.narrow .entry {
     height: 44px;

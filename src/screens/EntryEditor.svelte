@@ -3,7 +3,7 @@
   import { isTauri } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { IS_MOBILE } from "../lib/platform";
-  import { api, errorText, type EntryView, type FieldInput } from "../lib/api";
+  import { api, errorText, type EntryPlacement, type EntryView, type FieldInput } from "../lib/api";
   import { isSecretName, parsePath, parseTags } from "../lib/entryText";
   import { app, go } from "../lib/nav.svelte";
   import { showToast } from "../lib/toast.svelte";
@@ -12,11 +12,11 @@
   import Icon from "../lib/ui/Icon.svelte";
   import IconButton from "../lib/ui/IconButton.svelte";
   import Logo from "../lib/ui/Logo.svelte";
-  import { currentSection, deleteEntry, loadEntries, vault } from "../lib/vault.svelte";
+  import { collapsed, currentSection, deleteEntry, loadEntries, pathKey, vault } from "../lib/vault.svelte";
   import { language, t as tr, type Translation } from "../lib/language.svelte";
 
   /// Запись, которую правим. `null` — новая запись.
-  let { entry: entryProp }: { entry: EntryView | null } = $props();
+  let { entry: entryProp, placement = null }: { entry: EntryView | null; placement?: EntryPlacement | null } = $props();
   // Форма заполняется один раз. При смене записи экран создаётся заново через {#key}.
   const entry = untrack(() => entryProp);
 
@@ -60,10 +60,13 @@
   // Поле «note» редактируется отдельным многострочным полем, как в дизайне.
   const noteIndex = entry ? entry.fields.findIndex((f) => f.key.toLowerCase() === "note" && !f.secret) : -1;
 
+  // Слеш в названии существующего раздела может быть частью заголовка Markdown.
+  const initialSection = untrack(() => entry?.path ?? currentSection());
+  let chosenPath = $state(initialSection);
   const initial = (() => {
     if (!entry) {
       // Новая запись попадает в раздел, выбранный в списке, или в раздел выбранной записи.
-      return { path: currentSection().join(" / "), title: "", tags: "", note: "", template: "server" };
+      return { path: chosenPath.join(" / "), title: "", tags: "", note: "", template: "server" };
     }
     return {
       path: entry.path.join(" / "),
@@ -75,6 +78,7 @@
   })();
 
   let path = $state(initial.path);
+  const sectionPath = () => path === chosenPath.join(" / ") ? chosenPath : parsePath(path);
   let title = $state(initial.title);
   let tags = $state(initial.tags);
   let favorite = $state(entry?.favorite ?? false);
@@ -116,7 +120,7 @@
 
   const snapshot = () =>
     JSON.stringify({
-      path: parsePath(path),
+      path: sectionPath(),
       title: title.trim(),
       tags: parseTags(tags),
       favorite,
@@ -126,7 +130,7 @@
   const start = snapshot();
   let dirty = $derived(snapshot() !== start);
 
-  let pathChips = $derived([...new Set(vault.entries.map((e) => e.path.join(" / ")).filter(Boolean))].slice(0, 8));
+  let pathChips = $derived([...new Map(vault.entries.filter((e) => e.path.length).map((e) => [JSON.stringify(e.path), e.path]))].slice(0, 8));
   let canSave = $derived(title.trim().length > 0 && !busy);
 
   // ---- Подсказки тегов ----------------------------------------------------
@@ -342,7 +346,7 @@
         keepFrom: kept(r),
       }));
     if (note.trim()) fields.push({ key: "note", value: note, secret: false, keepFrom: null });
-    return { path: parsePath(path), title: title.trim(), tags: parseTags(tags), favorite, fields };
+    return { path: sectionPath(), title: title.trim(), tags: parseTags(tags), favorite, fields };
   }
 
   async function save(): Promise<boolean> {
@@ -354,7 +358,12 @@
         await api.updateEntry(entry.id, draft());
         vault.selectedId = entry.id;
       } else {
-        vault.selectedId = await api.addEntry(draft());
+        const data = draft();
+        const position = pathKey(data.path) === pathKey(initialSection) ? placement : null;
+        vault.selectedId = await api.addEntry(data, position);
+        if (position) {
+          data.path.forEach((_, i) => collapsed.delete(pathKey(data.path.slice(0, i + 1))));
+        }
       }
       // После сохранения справа — сама запись, а не список раздела.
       vault.selectedSection = null;
@@ -468,10 +477,11 @@
           {#if pathChips.length > 0}
             <div class="existing">
               <span>{tr("Существующие:")}</span>
-              {#each pathChips as p (p)}
-                <button type="button" class="path-chip mono" class:on={parsePath(path).join(" / ") === p} onclick={() => (path = p)}
-                  >{p}</button
-                >
+              {#each pathChips as [key, parts] (key)}
+                <button type="button" class="path-chip mono" class:on={JSON.stringify(sectionPath()) === key} onclick={() => {
+                  chosenPath = parts;
+                  path = parts.join(" / ");
+                }}>{parts.join(" / ")}</button>
               {/each}
             </div>
           {/if}

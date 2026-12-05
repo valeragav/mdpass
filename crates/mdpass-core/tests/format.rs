@@ -1,4 +1,4 @@
-use mdpass_core::format::{Document, EntryDraft, Favorite, Field, FormatError};
+use mdpass_core::format::{Document, EntryDraft, EntryPlacement, Favorite, Field, FormatError};
 
 fn field(key: &str, value: &str) -> Field {
     Field::new(key, value)
@@ -153,6 +153,18 @@ fn adding_six_levels_deep_is_allowed() {
     let mut doc = Document::parse("");
     doc.add(draft(&["1", "2", "3", "4", "5", "6"], "глубоко", vec![field("k", "v")], &[])).unwrap();
     assert_eq!(doc.to_markdown(), "# 1\n\n## 2\n\n### 3\n\n#### 4\n\n##### 5\n\n###### 6\n\n**глубоко**\nk: v\n");
+}
+
+#[test]
+fn adding_at_a_position_preserves_order_when_reopened() {
+    let mut doc = Document::parse("# work\n\n**one**\n\n**two**\n\n## child\n\n**nested**\n");
+    let anchor = doc.entries()[0].id;
+    doc.add_at(draft(&["work"], "after one", vec![], &[]), Some(EntryPlacement::After(anchor))).unwrap();
+    doc.add_at(draft(&["work"], "first", vec![], &[]), Some(EntryPlacement::First)).unwrap();
+    let reopened = Document::parse(&doc.to_markdown());
+    assert_eq!(titles(&reopened), ["first", "one", "after one", "two", "nested"]);
+    assert_eq!(reopened.entries()[2].path, ["work"]);
+    assert_eq!(reopened.entries()[4].path, ["work", "child"]);
 }
 
 #[test]

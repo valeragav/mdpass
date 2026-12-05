@@ -3,6 +3,7 @@
 // Верный пароль — «password1». Файл с «broken» в имени открывается с ошибкой целостности.
 // «work.md.age» из недавних открывается с большим набором записей.
 import { mockIPC } from "@tauri-apps/api/mocks";
+import type { EntryPlacement } from "../lib/api";
 import { isSecretName } from "../lib/entryText";
 import { minMasterLength } from "../lib/text";
 
@@ -200,6 +201,33 @@ interface Draft {
   tags: string[];
   favorite: boolean;
   fields: { key: string; value: string | null; secret: boolean; keepFrom: number | null }[];
+}
+
+function entrySlot(path: string[], placement?: EntryPlacement | null): number {
+  const under = (entry: (typeof ENTRIES)[number], prefix: string[]) =>
+    prefix.every((part, depth) => entry.path[depth] === part);
+  if (placement === "first") {
+    const first = ENTRIES.findIndex((entry) => under(entry, path));
+    if (first >= 0) return first;
+  } else if (placement) {
+    const anchor = ENTRIES.findIndex((entry) => entry.id === placement.after &&
+      entry.path.length === path.length && under(entry, path));
+    if (anchor >= 0) return anchor + 1;
+  }
+  const last = (prefix: string[], exact: boolean) => ENTRIES.reduce(
+    (at, entry, i) => under(entry, prefix) && (!exact || entry.path.length === prefix.length) ? i + 1 : at,
+    -1,
+  );
+  const own = last(path, true);
+  if (own >= 0) return own;
+  const firstChild = ENTRIES.findIndex((entry) => under(entry, path));
+  if (firstChild >= 0) return firstChild;
+  // Если раздела нет, Markdown добавляет его в конец ближайшего существующего родителя.
+  for (let depth = path.length - 1; depth > 0; depth--) {
+    const end = last(path.slice(0, depth), false);
+    if (end >= 0) return end;
+  }
+  return ENTRIES.length;
 }
 
 function applyDraft(draft: Draft, current?: (typeof ENTRIES)[number]) {
@@ -406,7 +434,7 @@ mockIPC(
       if (title === "ошибка записи") throw { kind: "io", message: "Не удалось записать файл" };
       if (title === "конфликт") throw { kind: "changedOnDisk" };
       const id = nextId++;
-      const draft = (args as { draft: Draft }).draft;
+      const { draft, placement } = args as { draft: Draft; placement?: EntryPlacement | null };
       if (title === "две версии") {
         // Выдуманные значения: url и пароль на «Ноутбуке» и здесь разошлись.
         const version = (url: string, password: string, copyTitle?: string) => ({
@@ -417,13 +445,15 @@ mockIPC(
             { key: "password", value: password, secret: true },
           ],
         });
-        ENTRIES.push({ id, ...version("https://web02.example.test", "Lk7#vQ2pZx") });
         const copyTitle = `${title} (копия с этого устройства)`;
-        ENTRIES.push({ id: nextId++, ...version("https://web01.example.test", "mD4!rT8wNe", copyTitle) });
+        ENTRIES.splice(entrySlot(draft.path, placement), 0,
+          { id, ...version("https://web02.example.test", "Lk7#vQ2pZx") },
+          { id: nextId++, ...version("https://web01.example.test", "mD4!rT8wNe", copyTitle) },
+        );
         conflicts = [{ title, copyTitle, path: draft.path }];
         return id;
       }
-      ENTRIES.push({ id, ...applyDraft(draft) });
+      ENTRIES.splice(entrySlot(draft.path, placement), 0, { id, ...applyDraft(draft) });
       return id;
     }
     case "update_entry": {
@@ -464,13 +494,7 @@ mockIPC(
       const [entry] = ENTRIES.splice(i, 1);
       entry.path = n.path;
       let at = n.beforeId === null ? -1 : ENTRIES.findIndex((e) => e.id === n.beforeId);
-      if (at < 0) {
-        const same = ENTRIES.map((e, k) => (e.path.join("/") === n.path.join("/") ? k : -1)).filter((k) => k >= 0);
-        // Свои записи раздела в файле стоят сразу под заголовком, до подразделов.
-        // У верхнего уровня это начало файла, до первого заголовка.
-        const sub = ENTRIES.findIndex((e) => n.path.every((part, k) => e.path[k] === part));
-        at = same.length ? same[same.length - 1] + 1 : sub >= 0 ? sub : ENTRIES.length;
-      }
+      if (at < 0) at = entrySlot(n.path);
       ENTRIES.splice(at, 0, entry);
       return null;
     }

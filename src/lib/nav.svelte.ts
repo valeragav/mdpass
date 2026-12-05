@@ -1,6 +1,6 @@
 // Какой экран сейчас открыт и с каким файлом хранилища работаем.
 // Экраны соответствуют артбордам на холсте дизайна.
-import type { Protection, Settings, VaultFile } from "./api";
+import type { EntryPlacement, Protection, Settings, VaultFile } from "./api";
 
 export type Screen =
   | "loading"
@@ -16,6 +16,7 @@ export type Screen =
 
 interface AppState {
   screen: Screen;
+  newEntryPlacement: EntryPlacement | null;
   /// Файл, который открываем или уже открыли.
   vault: VaultFile | null;
   /// Куда по умолчанию положить новое хранилище.
@@ -35,6 +36,7 @@ interface AppState {
 
 export const app = $state<AppState>({
   screen: "loading",
+  newEntryPlacement: null,
   vault: null,
   defaultVault: null,
   recentVaults: [],
@@ -57,6 +59,7 @@ export const app = $state<AppState>({
   },
 });
 
-export function go(screen: Screen) {
+export function go(screen: Screen, placement: EntryPlacement | null = null) {
+  app.newEntryPlacement = placement;
   app.screen = screen;
 }
