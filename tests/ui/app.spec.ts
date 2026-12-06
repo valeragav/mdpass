@@ -1387,6 +1387,35 @@ test("Google Drive выбирается переключателем и подк
   await expect(page.getByRole("status")).toContainText("Google Drive подключён");
 });
 
+test("на узком экране при разблокировке ждём записи на экране загрузки", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByLabel("Мастер-пароль").fill("password1");
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
+      releaseEntries?: () => void;
+    };
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      if (cmd === "entries") {
+        w.__TAURI_INTERNALS__.invoke = invoke;
+        await new Promise<void>((resolve) => { w.releaseEntries = resolve; });
+      }
+      return invoke(cmd, args);
+    };
+  });
+  await page.getByRole("button", { name: "Разблокировать" }).click();
+  await page.waitForFunction(() => "releaseEntries" in window);
+  await expect(page.getByRole("heading", { name: "Хранилище пусто" })).toHaveCount(0);
+  const loading = page.getByRole("status").filter({ hasText: "Загружаем записи…" });
+  await expect(loading).toBeVisible();
+  await expect(page.getByRole("main")).toHaveCSS("height", "844px");
+  await page.evaluate(() => (window as unknown as { releaseEntries: () => void }).releaseEntries());
+  await expect(loading).toHaveCount(0);
+  await expect(sidebar(page).getByRole("button", { name: /web-01/ })).toBeVisible();
+});
+
 test("на узком экране запись открывается отдельно и возвращается к списку", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   // Общий unlock ждёт карточку записи, а на узком экране сначала список.

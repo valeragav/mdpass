@@ -9,6 +9,7 @@
   import Button from "../lib/ui/Button.svelte";
   import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
   import Icon from "../lib/ui/Icon.svelte";
+  import Logo from "../lib/ui/Logo.svelte";
   import { deleteEntry, loadEntries, lockVault, matches, pathKey, vault } from "../lib/vault.svelte";
   import EntryDetails from "./main/EntryDetails.svelte";
   import FavoritesView from "./main/FavoritesView.svelte";
@@ -24,12 +25,15 @@
   let query = $state("");
   let tag = $state("");
   let error = $state<string | null>(null);
+  let loading = $state(vault.entries.length === 0);
 
   onMount(async () => {
     try {
       await loadEntries();
     } catch (err) {
       error = errorText(err);
+    } finally {
+      loading = false;
     }
   });
 
@@ -70,6 +74,7 @@
 
   // Ctrl+F — поиск, Ctrl+N — новая запись, Ctrl+L — заблокировать.
   function onKey(event: KeyboardEvent) {
+    if (loading) return;
     if (event.key === "Escape" && !deleteTarget && (layout.favorites || (layout.narrow && layout.detail))) {
       if (layout.favorites) event.preventDefault();
       if (layout.favorites === "list") closeFavorites();
@@ -180,7 +185,12 @@
   <FavoritesView onback={layout.narrow ? closeFavorites : undefined} onopen={openFavorite} />
 {/snippet}
 
-{#if !layout.narrow}
+{#if loading}
+  <main class="center loading">
+    <Logo size="lg" vertical />
+    <p class="muted" role="status">{t("Загружаем записи…")}</p>
+  </main>
+{:else if !layout.narrow}
   <AppShell {status}>
     <Sidebar {visible} bind:query bind:tag ondelete={requestDelete} />
     {#if layout.favorites === "list"}
@@ -254,6 +264,13 @@
     align-items: center;
     justify-content: center;
     padding: 40px;
+  }
+
+  .loading {
+    height: 100%;
+    flex-direction: column;
+    gap: 16px;
+    text-align: center;
   }
 
   .error {

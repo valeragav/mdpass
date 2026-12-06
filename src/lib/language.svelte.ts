@@ -132,6 +132,7 @@ const english = {
   "записей": "entries",
   "из": "of",
   "Хранилище пусто": "Vault is empty",
+  "Загружаем записи…": "Loading entries…",
   "Добавьте первую запись или импортируйте существующий Markdown-файл": "Add your first entry or import an existing Markdown file",
   "Создать запись": "Create entry",
   "Импортировать .md": "Import .md",
