@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 mdpass — менеджер паролей на Tauri 2: все записи в одном Markdown-файле, зашифрованном age.
 Устройство проекта, команды и выпуск описаны в [docs/setup.md](docs/setup.md), модель угроз —
