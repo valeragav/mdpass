@@ -1175,9 +1175,13 @@ fn normalize(draft: EntryDraft) -> Result<EntryDraft, FormatError> {
         if !is_valid_key(key) {
             return Err(FormatError::InvalidKey(key.to_string()));
         }
-        // Пустые строки внутри значения не сохраняются: в файле они закончили бы поле.
-        let value =
-            field.value.split('\n').map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n");
+        // Первая строка может быть пустой: в файле она записывается вместе с ключом.
+        let mut lines = field.value.split('\n').map(str::trim);
+        let mut value = lines.next().unwrap_or_default().to_string();
+        for line in lines.filter(|line| !line.is_empty()) {
+            value.push('\n');
+            value.push_str(line);
+        }
         fields.push(Field { key: key.to_string(), value, secret: field.secret || is_secret_name(key) });
     }
 

@@ -172,6 +172,18 @@ fn moved_entry_keeps_their_edit() {
 }
 
 #[test]
+fn moving_an_unnamed_section_preserves_the_first_empty_field_line() {
+    let base = Document::parse("# a\n## \n**а**\n>:\n  a");
+    let mut mine = base.clone();
+    mine.move_section(&["a".into(), "".into()], &[], None).unwrap();
+
+    let result = merge(&base, &mine, &base).unwrap();
+    assert!(result.conflicts.is_empty());
+    let restored = Document::parse(&result.document.to_markdown());
+    assert_eq!(restored.entries()[0].fields[0].value, "\na");
+}
+
+#[test]
 fn renamed_entry_keeps_their_edit() {
     let mine = BASE.replace("**router**", "**router (дом)**");
     let theirs = BASE.replace("admin-1", "admin-2");
