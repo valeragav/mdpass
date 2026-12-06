@@ -6,7 +6,7 @@ license.workspace = true
 description = "Ядро mdpass: формат хранилища, шифрование, резервные копии"
 
 [dependencies]
-age = "0.12.1"
+age = "0.13.0"
 getrandom = "0.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
