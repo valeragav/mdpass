@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 // @ts-expect-error Нет @types/node: такой же приём использует playwright.config.ts.
 import { readFileSync } from "node:fs";
 
@@ -96,6 +97,7 @@ test("запоздавший показ не возвращает секрет �
 test("отменённая генерация не возвращает пароль в заново открытый диалог", async ({ page }) => {
   await unlock(page);
   await page.keyboard.press("Control+n");
+  await page.getByRole("button", { name: "Сервер", exact: true }).click();
   await delayReveal(page, "generate_password");
   await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
   const dialog = page.getByRole("dialog", { name: "Генератор пароля" });

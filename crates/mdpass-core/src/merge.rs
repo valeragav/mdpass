@@ -364,6 +364,7 @@ fn put(document: &mut Document, id: Option<EntryId>, entry: &Entry) -> Result<En
         match done {
             Ok(id) => {
                 document.set_extra(id, extra)?;
+                document.set_template(id, entry.template())?;
                 return Ok(id);
             }
             Err(err) => error = err,

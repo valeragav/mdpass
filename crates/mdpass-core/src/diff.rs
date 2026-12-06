@@ -2,7 +2,7 @@
 //! резервных копий: «что изменится при восстановлении». Значения полей сюда
 //! не попадают, только названия записей и ключи полей.
 
-use crate::format::{Document, Entry, EntryId, FormatError};
+use crate::format::{Document, Entry, EntryId, EntryTemplate, FormatError};
 use crate::importer::portable_draft;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,16 +75,22 @@ fn changed_keys(current: &Entry, next: &Entry) -> Vec<String> {
 pub fn restore_entry(current: &mut Document, from_backup: &Entry) -> Result<EntryId, FormatError> {
     let existing = find_entry(current, &from_backup.path, &from_backup.title);
     let mut entry = from_backup.clone();
+    entry.extra.retain(|line| EntryTemplate::from_comment(line).is_none());
     // Строки, которые и так есть в текущей записи, в заметку не дублируются.
-    if existing.as_ref().is_some_and(|e| e.extra == entry.extra) {
+    if existing
+        .as_ref()
+        .is_some_and(|e| e.extra.iter().filter(|line| EntryTemplate::from_comment(line).is_none()).eq(&entry.extra))
+    {
         entry.extra.clear();
     }
     let draft = portable_draft(&entry);
-    match existing {
+    let id = match existing {
         Some(e) => {
             current.update(e.id, draft)?;
-            Ok(e.id)
+            e.id
         }
-        None => current.add(draft),
-    }
+        None => current.add(draft)?,
+    };
+    current.set_template(id, from_backup.template())?;
+    Ok(id)
 }

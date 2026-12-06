@@ -16,9 +16,10 @@
     visible: EntryView[];
     query: string;
     tag: string;
+    ondelete: (entry: EntryView) => void;
   }
 
-  let { visible, query = $bindable(), tag = $bindable() }: Props = $props();
+  let { visible, query = $bindable(), tag = $bindable(), ondelete }: Props = $props();
 
 </script>
 
@@ -33,7 +34,7 @@
       <IconButton icon="settings" label={t("Настройки")} onclick={() => go("settings")} />
     </div>
   </header>
-  <Sidebar {visible} bind:query bind:tag />
+  <Sidebar {visible} bind:query bind:tag {ondelete} />
 </div>
 
 <style>

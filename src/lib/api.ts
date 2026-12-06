@@ -126,11 +126,14 @@ export interface FieldView {
   secret: boolean;
 }
 
+export type EntryTemplate = "empty" | "server" | "db" | "site" | "token" | "email";
+
 export interface EntryView {
   id: number;
   path: string[];
   title: string;
   tags: string[];
+  template: EntryTemplate;
   /// Строка `favorite: …`: запись в списке «Избранное».
   favorite: boolean;
   /// Номер в избранном из строки `favorite: 2`. `null` — `favorite: true`, без номера.
@@ -152,6 +155,7 @@ export interface DraftInput {
   path: string[];
   title: string;
   tags: string[];
+  template?: EntryTemplate;
   favorite: boolean;
   fields: FieldInput[];
 }

@@ -3,7 +3,7 @@
 // Верный пароль — «password1». Файл с «broken» в имени открывается с ошибкой целостности.
 // «work.md.age» из недавних открывается с большим набором записей.
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { EntryPlacement } from "../lib/api";
+import type { EntryPlacement, EntryTemplate } from "../lib/api";
 import { isSecretName } from "../lib/entryText";
 import { minMasterLength } from "../lib/text";
 
@@ -18,28 +18,38 @@ const describe = (path: string) => ({
 let protection: "strong" | "weak" | "none" = "strong";
 
 // Выдуманные данные: адреса из диапазонов для документации, пароли случайные.
-const ENTRIES = [
-  { id: 1, path: ["work", "server"], title: "web-01 (прод)", tags: ["prod"], favorite: true, favoriteOrder: null as number | null, fields: [
+type MockEntry = {
+  id: number;
+  path: string[];
+  title: string;
+  tags: string[];
+  template?: EntryTemplate;
+  favorite: boolean;
+  favoriteOrder: number | null;
+  fields: { key: string; value: string; secret: boolean }[];
+};
+const ENTRIES: MockEntry[] = [
+  { id: 1, path: ["work", "server"], title: "web-01 (прод)", tags: ["prod"], template: "server", favorite: true, favoriteOrder: null as number | null, fields: [
     { key: "ssh", value: "deploy@203.0.113.10", secret: false },
     { key: "password", value: "q7#Lm2vX9pTe", secret: true },
   ] },
-  { id: 2, path: ["work", "server"], title: "web-02 (тест)", tags: ["dev"], favorite: false, favoriteOrder: null as number | null, fields: [
+  { id: 2, path: ["work", "server"], title: "web-02 (тест)", tags: ["dev"], template: "empty", favorite: false, favoriteOrder: null as number | null, fields: [
     { key: "ssh", value: "deploy@198.51.100.24", secret: false },
     { key: "password", value: "Zk4!rW8nYb1s", secret: true },
   ] },
-  { id: 3, path: ["work", "server"], title: "БД каталога", tags: [], favorite: false, favoriteOrder: null as number | null, fields: [
+  { id: 3, path: ["work", "server"], title: "БД каталога", tags: [], template: "db", favorite: false, favoriteOrder: null as number | null, fields: [
     { key: "port", value: "5432", secret: false },
     { key: "user", value: "catalog_app", secret: false },
     { key: "password", value: "hV3$eQ6mJ0cA", secret: true },
     { key: "note", value: "таблицу catalog_tmp можно удалять", secret: false },
   ] },
-  { id: 4, path: ["work", "site"], title: "example.test", tags: ["work", "prod"], favorite: false, favoriteOrder: null as number | null, fields: [
+  { id: 4, path: ["work", "site"], title: "example.test", tags: ["work", "prod"], template: "site", favorite: false, favoriteOrder: null as number | null, fields: [
     { key: "url", value: "https://example.test/", secret: false },
     { key: "url_admin", value: "https://example.test/admin", secret: false },
     { key: "login", value: "admin", secret: false },
     { key: "password", value: "Tn5&uP2wGx7d", secret: true },
   ] },
-  { id: 5, path: ["my"], title: "почта", tags: [], favorite: true, favoriteOrder: null as number | null, fields: [
+  { id: 5, path: ["my"], title: "почта", tags: [], template: "email", favorite: true, favoriteOrder: null as number | null, fields: [
     { key: "login", value: "me@example.test", secret: false },
     { key: "password", value: "fR9^kL3zVm6q", secret: true },
   ] },
@@ -47,11 +57,10 @@ const ENTRIES = [
 
 let nextId = 100;
 
-// Большое хранилище для ручной проверки: «work.md.age» в недавних, пароль тот же.
-// Тесты открывают vault.md.age, поэтому эти данные их не задевают.
+// «work.md.age» в недавних содержит рабочий набор без длинного архива.
 const BIG_VAULT = "work.md.age";
 
-function bigVault(): MockEntry[] {
+function bigVault(includeArchive = false): MockEntry[] {
   // Пароли выдуманные, но каждый раз одни и те же.
   let seed = 7;
   const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!#$%&*";
@@ -65,6 +74,12 @@ function bigVault(): MockEntry[] {
       path: path ? path.split(" / ") : [],
       title,
       tags,
+      template: tags.includes("db") ? "db"
+        : fields.some(([key]) => key === "ssh") ? "server"
+        : fields.some(([key]) => key === "token") ? "token"
+        : fields.some(([key]) => key === "url") ? "site"
+        : tags.includes("mail") ? "email"
+        : "empty",
       favorite: favorite !== false,
       favoriteOrder: typeof favorite === "number" ? favorite : null,
       fields: fields.map(([key, value]) => ({ key, value: value === "*" ? secret() : value, secret: isSecretName(key) })),
@@ -83,7 +98,7 @@ function bigVault(): MockEntry[] {
     add("work / servers / stage", `stage-0${n}`, ["stage", "web"], [["ssh", `deploy@198.51.100.${30 + n}`], ["password", "*"]]);
   }
   add("work / servers / stage", "stage-db с очень длинным названием, чтобы проверить обрезку строки", ["stage", "db"], [["host", "198.51.100.40"], ["port", "5432"], ["password", "*"]]);
-  add("work / databases", "PostgreSQL каталог", ["prod", "db"], [["host", "db.example.test"], ["port", "5432"], ["user", "catalog_app"], ["password", "*"]], 2);
+  add("work / databases", "PostgreSQL каталог", ["prod", "db"], [["host", "db.example.test"], ["port", "5432"], ["user", "catalog_app"], ["password", "*"], ["note", "таблицу catalog_tmp можно удалять"]], 2);
   add("work / databases", "PostgreSQL отчёты (реплика)", ["prod", "db", "readonly"], [["host", "replica.example.test"], ["port", "5433"], ["user", "reports_ro"], ["password", "*"]]);
   add("work / databases", "Redis кеш", ["prod", "db"], [["host", "cache.example.test"], ["port", "6379"], ["token", "*"]]);
   add("work / databases", "ClickHouse аналитика", ["db", "analytics"], [["url", "https://ch.example.test:8443/"], ["user", "analyst"], ["password", "*"], ["note", "лимит запроса — 60 секунд"]]);
@@ -92,6 +107,7 @@ function bigVault(): MockEntry[] {
   add("work / cloud / aws / s3", "бакет бэкапов", ["cloud", "backup"], [["bucket", "backups-example-test"], ["region", "eu-central-1"]]);
   add("work / cloud / gcp", "GCP проект analytics", ["cloud", "analytics"], [["project", "analytics-example"], ["token", "*"]]);
   add("work / ci", "GitHub Actions — деплой", ["ci"], [["url", "https://github.example.test/org/app"], ["token", "*"]], true);
+  add("work / ci", "GitLab — сборки", ["ci", "token"], [["url", "https://gitlab.example.test/team"], ["token", "*"]], true);
   add("work / ci", "Docker registry", ["ci"], [["url", "https://registry.example.test/"], ["login", "ci-bot"], ["password", "*"]]);
   add("work / ci", "SonarQube", ["ci"], [["url", "https://sonar.example.test/"], ["token", "*"]]);
   add("work / сайты", "example.test — админка", ["web", "prod"], [["url", "https://example.test/admin"], ["login", "admin"], ["password", "*"]], true);
@@ -119,8 +135,25 @@ function bigVault(): MockEntry[] {
   add("my / дом / дача", "камера у ворот", ["home"], [["url", "http://192.0.2.50/"], ["login", "viewer"], ["password", "*"]]);
   add("my / документы", "Госуслуги", ["gov", "2fa"], [["login", "+7 900 000-00-00"], ["password", "*"]], true);
   add("my / игры", "Steam", ["games"], [["login", "player_one"], ["password", "*"]]);
+  if (includeArchive) {
+    for (let region = 1; region <= 8; region++) {
+      for (let team = 1; team <= 3; team++) {
+        const path = `archive / Регион ${region} / Сервисы / Команда ${team} / Тест / Доступы`;
+        for (let n = 1; n <= 6; n++) {
+          add(path, `Стенд ${region}.${team}.${n}`, ["archive", `region-${region}`, n % 2 ? "prod" : "stage"],
+            [["ssh", `demo@192.0.2.${region * 20 + team * 6 + n}`], ["password", "*"]],
+            team === 1 && n === 1);
+        }
+      }
+    }
+    add("archive / CI/CD", "Конвейер проверки импорта", ["archive", "ci"], [["token", "*"]]);
+  }
   return out;
 }
+
+// Автоматические сценарии используют короткий набор со стабильными номерами записей.
+const smallDemo = sessionStorage.getItem("mdpass:demo-size") === "small";
+if (!smallDemo) ENTRIES.splice(0, ENTRIES.length, ...bigVault(true));
 
 // Записи каждого хранилища заглушки; ENTRIES — записи открытого.
 const vaults: Record<string, MockEntry[]> = {};
@@ -137,21 +170,23 @@ function openVault(path: string) {
 }
 
 // Резервные копии заглушки: какими записи были в момент копии.
-type MockEntry = (typeof ENTRIES)[number];
 const samePlace = (a: MockEntry, b: MockEntry) => a.path.join("/") === b.path.join("/") && a.title === b.title;
 const BACKUPS: Record<string, MockEntry[]> = (() => {
   const copy = () => structuredClone(ENTRIES);
   const withOldValues = (entries: MockEntry[]) => {
-    entries[0].fields[1].value = "Old#Pass-2025";
-    entries[2].fields[3].value = "таблицу catalog_tmp пока не трогать";
+    const password = entries.find((entry) => entry.title === "web-01 (прод)")?.fields.find((field) => field.key === "password");
+    if (password) password.value = "Old#Pass-2025";
+    const note = entries.find((entry) => entry.title === (smallDemo ? "БД каталога" : "PostgreSQL каталог"))
+      ?.fields.find((field) => field.key === "note");
+    if (note) note.value = "таблицу catalog_tmp пока не трогать";
     return entries;
   };
   return {
     "20261012T084203123Z-update.age": withOldValues(copy()),
-    "20261012T071500000Z-add.age": withOldValues(copy()).filter((e) => e.title !== "example.test"),
+    "20261012T071500000Z-add.age": withOldValues(copy()).filter((e) => !e.title.startsWith("example.test")),
     "20261011T150300000Z-delete.age": [
       ...copy(),
-      { id: 900, path: ["my"], title: "роутер", tags: [], favorite: false, favoriteOrder: null, fields: [
+      { id: 900, path: ["my"], title: smallDemo ? "роутер" : "роутер (архив)", tags: [], favorite: false, favoriteOrder: null, fields: [
         { key: "login", value: "admin", secret: false },
         { key: "password", value: "R0uter!pass", secret: true },
       ] },
@@ -199,6 +234,7 @@ interface Draft {
   path: string[];
   title: string;
   tags: string[];
+  template?: EntryTemplate;
   favorite: boolean;
   fields: { key: string; value: string | null; secret: boolean; keepFrom: number | null }[];
 }
@@ -235,6 +271,7 @@ function applyDraft(draft: Draft, current?: (typeof ENTRIES)[number]) {
     path: draft.path,
     title: draft.title,
     tags: draft.tags,
+    template: draft.template ?? current?.template ?? "empty",
     favorite: draft.favorite,
     // Форма знает только «в избранном или нет»: номер остаётся прежним.
     favoriteOrder: draft.favorite ? (current?.favoriteOrder ?? null) : null,
@@ -259,6 +296,7 @@ const NEEDS_VAULT = new Set([
 /// Rust раздаёт номера записей заново, когда перечитывает файл: заглушка тоже.
 function renumber() {
   ENTRIES.forEach((entry, i) => (entry.id = i + 1));
+  nextId = Math.max(nextId, ENTRIES.length + 1);
 }
 let settings = {
   autoLockMinutes: 5,
@@ -328,7 +366,7 @@ mockIPC(
       return protection;
     }
     case "entries":
-      return ENTRIES.map((e) => ({ ...e, fields: e.fields.map((f) => ({ ...f, value: f.secret ? null : f.value })) }));
+      return ENTRIES.map((e) => ({ ...e, template: e.template ?? "empty", fields: e.fields.map((f) => ({ ...f, value: f.secret ? null : f.value })) }));
     case "reveal_field":
     case "copy_field": {
       const n = args as { entryId: number; field: number };

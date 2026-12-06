@@ -10,8 +10,8 @@
 //! заголовки превращаются в жирное название `**web-01**`.
 
 use crate::format::{
-    Document, Entry, EntryDraft, EntryId, Field, FormatError, content, entry_title_of, heading_of, is_field_line,
-    is_valid_key,
+    Document, Entry, EntryDraft, EntryId, EntryTemplate, Field, FormatError, content, entry_title_of, heading_of,
+    is_field_line, is_valid_key,
 };
 
 /// Переписывает заголовки-записи старого вида в жирные названия. Заголовок
@@ -203,7 +203,12 @@ fn apply(doc: &mut Document, kind: IssueKind, id: EntryId) -> Result<(), FormatE
 /// что разбор прощает, а добавление записи нет: раздел без названия, ключ вроде `#x`,
 /// скобки внутри тега. Такое не теряется, а переезжает в заметку записи.
 pub(crate) fn portable_draft(entry: &Entry) -> EntryDraft {
-    let mut loose: Vec<String> = entry.extra.iter().map(|line| line.trim().to_string()).collect();
+    let mut loose: Vec<String> = entry
+        .extra
+        .iter()
+        .filter(|line| EntryTemplate::from_comment(line).is_none())
+        .map(|line| line.trim().to_string())
+        .collect();
     // Секретное поле с неподходящим ключом не должно стать открытой заметкой.
     let mut loose_secret: Vec<String> = Vec::new();
     let mut fields = Vec::new();
@@ -285,7 +290,8 @@ pub fn merge_into(target: &mut Document, imported: &Document) -> Result<usize, F
     }
     let mut work = target.clone();
     for entry in &entries {
-        work.add(portable_draft(entry))?;
+        let id = work.add(portable_draft(entry))?;
+        work.set_template(id, entry.template())?;
     }
     *target = work;
     Ok(entries.len())

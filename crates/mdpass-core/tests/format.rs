@@ -1,4 +1,4 @@
-use mdpass_core::format::{Document, EntryDraft, EntryPlacement, Favorite, Field, FormatError};
+use mdpass_core::format::{Document, EntryDraft, EntryPlacement, EntryTemplate, Favorite, Field, FormatError};
 
 fn field(key: &str, value: &str) -> Field {
     Field::new(key, value)
@@ -153,6 +153,39 @@ fn adding_six_levels_deep_is_allowed() {
     let mut doc = Document::parse("");
     doc.add(draft(&["1", "2", "3", "4", "5", "6"], "глубоко", vec![field("k", "v")], &[])).unwrap();
     assert_eq!(doc.to_markdown(), "# 1\n\n## 2\n\n### 3\n\n#### 4\n\n##### 5\n\n###### 6\n\n**глубоко**\nk: v\n");
+}
+
+#[test]
+fn email_template_round_trips_as_entry_metadata() {
+    let input = "**Inbox**\nlogin: me@example.test\npassword: test-password\n<!-- mdpass-template=email -->\n";
+    let doc = Document::parse(input);
+    let entry = &doc.entries()[0];
+    assert_eq!(serde_json::to_value(entry.template()).unwrap(), "email");
+    assert_eq!(entry.fields, [field("login", "me@example.test"), field("password", "test-password")]);
+    assert_eq!(doc.to_markdown(), input);
+}
+
+#[test]
+fn entry_template_survives_reopen_and_restore_without_touching_fields() {
+    let mut doc = Document::parse("**entry**\nlogin: user\n<!-- user comment -->\n");
+    let id = doc.entries()[0].id;
+    doc.set_template(id, EntryTemplate::Site).unwrap();
+    let reopened = Document::parse(&doc.to_markdown());
+    let entry = &reopened.entries()[0];
+    assert_eq!(entry.template(), EntryTemplate::Site);
+    assert_eq!(entry.fields, [field("login", "user")]);
+    let mut restored = Document::parse("");
+    let id = mdpass_core::diff::restore_entry(&mut restored, entry).unwrap();
+    let entry = restored.entry(id).unwrap();
+    assert_eq!(entry.template(), EntryTemplate::Site);
+    assert!(!entry.fields.iter().any(|f| f.value.contains("mdpass-template")));
+    doc.set_template(doc.entries()[0].id, EntryTemplate::Db).unwrap();
+    let restored_id = mdpass_core::diff::restore_entry(&mut doc, &reopened.entries()[0]).unwrap();
+    let restored = doc.entry(restored_id).unwrap();
+    assert_eq!(restored.template(), EntryTemplate::Site);
+    assert_eq!(restored.fields, [field("login", "user")]);
+    doc.set_template(doc.entries()[0].id, EntryTemplate::Empty).unwrap();
+    assert_eq!(doc.to_markdown(), "**entry**\nlogin: user\n<!-- user comment -->\n");
 }
 
 #[test]

@@ -3,7 +3,8 @@
   import { isTauri } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { IS_MOBILE } from "../lib/platform";
-  import { api, errorText, type EntryPlacement, type EntryView, type FieldInput } from "../lib/api";
+  import { api, errorText, type EntryPlacement, type EntryTemplate, type EntryView, type FieldInput } from "../lib/api";
+  import { templateIcons } from "../lib/entryIcons";
   import { isSecretName, parsePath, parseTags } from "../lib/entryText";
   import { app, go } from "../lib/nav.svelte";
   import { showToast } from "../lib/toast.svelte";
@@ -34,12 +35,13 @@
     revealedValue: string | null;
   }
 
-  const TEMPLATES: { id: string; label: Translation; fields: [string, boolean][] }[] = [
+  const TEMPLATES: { id: EntryTemplate; label: Translation; fields: [string, boolean][] }[] = [
+    { id: "empty", label: "Пустая", fields: [["", false]] },
     { id: "server", label: "Сервер", fields: [["ssh", false], ["password", true]] },
     { id: "db", label: "База данных", fields: [["host", false], ["port", false], ["user", false], ["password", true]] },
     { id: "site", label: "Сайт", fields: [["url", false], ["login", false], ["password", true]] },
     { id: "token", label: "Токен", fields: [["user", false], ["token", true]] },
-    { id: "empty", label: "Пустая", fields: [["", false]] },
+    { id: "email", label: "Почта", fields: [["login", false], ["password", true]] },
   ];
 
   let nextUid = 1;
@@ -66,14 +68,13 @@
   const initial = (() => {
     if (!entry) {
       // Новая запись попадает в раздел, выбранный в списке, или в раздел выбранной записи.
-      return { path: chosenPath.join(" / "), title: "", tags: "", note: "", template: "server" };
+      return { path: chosenPath.join(" / "), title: "", tags: "", note: "" };
     }
     return {
       path: entry.path.join(" / "),
       title: entry.title,
       tags: entry.tags.join(", "),
       note: noteIndex >= 0 ? (entry.fields[noteIndex].value ?? "") : "",
-      template: "",
     };
   })();
 
@@ -83,7 +84,7 @@
   let tags = $state(initial.tags);
   let favorite = $state(entry?.favorite ?? false);
   let note = $state(initial.note);
-  let template = $state(initial.template);
+  let template = $state<EntryTemplate>(entry?.template ?? "empty");
   let rows = $state<Row[]>(
     entry
       ? entry.fields
@@ -107,7 +108,7 @@
     }).then((stop) => { if (disposed) stop(); else unlisten = stop; });
     return () => { disposed = true; unlisten?.(); };
   });
-  let pendingTemplate = $state<string | null>(null);
+  let pendingTemplate = $state<EntryTemplate | null>(null);
   let generatorRow = $state<Row | null>(null);
   let generated = $state("");
   let generatorLength = $state(20);
@@ -124,6 +125,7 @@
       title: title.trim(),
       tags: parseTags(tags),
       favorite,
+      template,
       note: note.trim(),
       rows: rows.map((r) => [r.key.trim(), kept(r) ?? r.value, r.secret]),
     });
@@ -158,8 +160,12 @@
     tagsInput?.focus();
   }
 
-  function pickTemplate(id: string) {
+  function pickTemplate(id: EntryTemplate) {
     if (id === template) return;
+    if (entry) {
+      template = id;
+      return;
+    }
     if (rows.some((r) => r.value !== "" || (r.key !== "" && !TEMPLATES.find((t) => t.id === template)?.fields.some(([key]) => key === r.key)))) {
       pendingTemplate = id;
       return;
@@ -167,7 +173,7 @@
     applyTemplate(id);
   }
 
-  function applyTemplate(id: string) {
+  function applyTemplate(id: EntryTemplate) {
     const t = TEMPLATES.find((x) => x.id === id)!;
     template = id;
     rows = t.fields.map(([key, secret]) => row(key, "", secret));
@@ -346,7 +352,7 @@
         keepFrom: kept(r),
       }));
     if (note.trim()) fields.push({ key: "note", value: note, secret: false, keepFrom: null });
-    return { path: sectionPath(), title: title.trim(), tags: parseTags(tags), favorite, fields };
+    return { path: sectionPath(), title: title.trim(), tags: parseTags(tags), favorite, template, fields };
   }
 
   async function save(): Promise<boolean> {
@@ -441,22 +447,20 @@
             {#if entry}<p class="sub">{entry.title}</p>{/if}
           </div>
 
-          {#if !entry}
-            <div class="group">
-              <div class="label">{tr("Шаблон")}</div>
-              <div class="chips">
-                {#each TEMPLATES as t (t.id)}
-                  <button
-                    type="button"
-                    class="chip"
-                    class:on={template === t.id}
-                    aria-pressed={template === t.id}
-                    onclick={() => pickTemplate(t.id)}>{tr(t.label)}</button
-                  >
-                {/each}
-              </div>
+          <div class="group">
+            <div class="label">{tr("Шаблон")}</div>
+            <div class="chips">
+              {#each TEMPLATES as t (t.id)}
+                <button
+                  type="button"
+                  class="chip"
+                  class:on={template === t.id}
+                  aria-pressed={template === t.id}
+                  onclick={() => pickTemplate(t.id)}
+                ><Icon name={templateIcons[t.id]} size={14} />{tr(t.label)}</button>
+              {/each}
             </div>
-          {/if}
+          </div>
 
           <div class="two">
             <div class="group">
@@ -858,6 +862,12 @@
   .path-chip:hover,
   .add:hover {
     background: var(--bg-hover-strong);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .chip.on {

@@ -8,6 +8,7 @@ export const layout = $state({
   narrow: false,
   /// На узком экране открыта запись или раздел, а не список.
   detail: false,
+  favorites: null as "list" | "entry" | null,
 });
 
 if (typeof window !== "undefined" && window.matchMedia) {

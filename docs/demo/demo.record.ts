@@ -36,6 +36,7 @@ async function press(page: Page, key: string, pause = 450) {
 test("демо mdpass", async ({ page }) => {
   test.setTimeout(180_000);
   await page.addInitScript(CURSOR);
+  await page.addInitScript(() => sessionStorage.setItem("mdpass:demo-size", "small"));
   await page.goto("/");
   await page.mouse.move(640, 600);
   await page.waitForTimeout(800);
@@ -97,6 +98,7 @@ test("демо mdpass", async ({ page }) => {
   await moveTo(page, site);
   await site.click({ button: "right" });
   await click(page, page.getByRole("button", { name: "Новая запись" }), 700);
+  await click(page, page.getByRole("button", { name: "Сервер", exact: true }), 200);
   await page.getByLabel("Название").pressSequentially("web-03 (тест)", { delay: 60 });
   await click(page, page.getByLabel("Значение поля ssh"), 100);
   await page.getByLabel("Значение поля ssh").pressSequentially("deploy@192.0.2.7", { delay: 45 });

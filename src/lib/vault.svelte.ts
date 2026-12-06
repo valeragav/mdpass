@@ -4,6 +4,7 @@
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { api, errorText, type ConflictView, type EntryView } from "./api";
+import { layout } from "./layout.svelte";
 import { app, go } from "./nav.svelte";
 import { showToast } from "./toast.svelte";
 import { t } from "./language.svelte";
@@ -58,6 +59,7 @@ $effect.root(() => {
   $effect(() => {
     void vault.selectedId;
     void vault.selectedSection;
+    void layout.favorites;
     void app.screen;
     untrack(hideSecrets);
   });
@@ -137,6 +139,7 @@ export function forgetEntries() {
   collapsed.clear();
   vault.selectedId = null;
   vault.selectedSection = null;
+  layout.favorites = null;
   go("unlock");
 }
 

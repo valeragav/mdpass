@@ -1,14 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { errorText } from "../lib/api";
+  import { errorText, type EntryView } from "../lib/api";
+  import { pickField } from "../lib/fields";
+  import { keyNav } from "../lib/keys.svelte";
   import { app, go } from "../lib/nav.svelte";
   import { plural } from "../lib/text";
   import AppShell from "../lib/ui/AppShell.svelte";
   import Button from "../lib/ui/Button.svelte";
   import ConfirmDialog from "../lib/ui/ConfirmDialog.svelte";
   import Icon from "../lib/ui/Icon.svelte";
-  import { deleteEntry, loadEntries, lockVault, matches, vault } from "../lib/vault.svelte";
+  import { deleteEntry, loadEntries, lockVault, matches, pathKey, vault } from "../lib/vault.svelte";
   import EntryDetails from "./main/EntryDetails.svelte";
+  import FavoritesView from "./main/FavoritesView.svelte";
   import SectionView from "./main/SectionView.svelte";
   import Sidebar from "./main/Sidebar.svelte";
   import { closeDetail, layout } from "../lib/layout.svelte";
@@ -40,15 +43,40 @@
       : `${visible.length} ${t("из")} ${entriesWord(vault.entries.length)}`,
   );
 
-  let askDelete = $state(false);
+  let deleteTarget = $state<EntryView | null>(null);
+
+  function requestDelete(entry: EntryView) {
+    deleteTarget = entry;
+  }
+
+  function openFavorite(entry: EntryView) {
+    vault.selectedId = entry.id;
+    vault.selectedSection = null;
+    layout.favorites = "entry";
+    pickField(0);
+  }
+
+  function closeFavorites() {
+    layout.favorites = null;
+    keyNav.zone = "list";
+  }
+
+  function backFromDetail() {
+    if (layout.favorites === "entry") {
+      layout.favorites = "list";
+      pickField(0);
+    } else closeDetail();
+  }
 
   // Ctrl+F — поиск, Ctrl+N — новая запись, Ctrl+L — заблокировать.
   function onKey(event: KeyboardEvent) {
-    if (layout.narrow && layout.detail && event.key === "Escape" && !askDelete) {
-      closeDetail();
+    if (event.key === "Escape" && !deleteTarget && (layout.favorites || (layout.narrow && layout.detail))) {
+      if (layout.favorites) event.preventDefault();
+      if (layout.favorites === "list") closeFavorites();
+      else backFromDetail();
       return;
     }
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || askDelete) return;
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || deleteTarget) return;
     const key = event.key.toLowerCase();
     if (key === "f" || key === "а") {
       event.preventDefault();
@@ -63,10 +91,16 @@
   }
 
   async function confirmDelete() {
-    askDelete = false;
-    if (!selected) return;
+    const target = deleteTarget;
+    deleteTarget = null;
+    if (!target) return;
+    const entry = vault.entries.find((e) => e.id === target.id && e.title === target.title && pathKey(e.path) === pathKey(target.path));
+    if (!entry) {
+      showToast(t("Запись не найдена"));
+      return;
+    }
     try {
-      await deleteEntry(selected.id, selected.title);
+      await deleteEntry(entry.id, entry.title);
     } catch (err) {
       error = errorText(err);
     }
@@ -115,29 +149,19 @@
     <SectionView path={vault.selectedSection} {visible} />
   {:else if selected}
     {#key selected.id}
-      <EntryDetails entry={selected} ondelete={() => (askDelete = true)} compact={layout.narrow} />
+      <EntryDetails entry={selected} ondelete={() => selected && requestDelete(selected)} compact={layout.narrow} />
     {/key}
   {:else}
     <div class="center"><p class="muted">{t("Выберите запись слева")}</p></div>
   {/if}
 {/snippet}
 
-{#if !layout.narrow}
-  <AppShell {status}>
-    <Sidebar {visible} bind:query bind:tag />
-    {@render content()}
-  </AppShell>
-{:else if vault.entries.length === 0 || error !== null}
-  <AppShell {status}>
-    {@render content()}
-  </AppShell>
-{:else if layout.detail}
-  <!-- Телефон: запись на весь экран, сверху «назад» и кнопки записи. -->
+{#snippet detail()}
   <div class="pane">
     <div class="bar">
-      <IconButton icon="back" label={t("Назад к записям")} back onclick={closeDetail} />
+      <IconButton icon="back" label={t(layout.favorites === "entry" ? "Назад к избранному" : "Назад к записям")} back onclick={backFromDetail} />
       <span class="spacer"></span>
-      {#if selected && !vault.selectedSection}
+      {#if layout.narrow && selected && !vault.selectedSection}
         <IconButton
           icon="star"
           label={selected.favorite ? t("Убрать из избранного") : t("Добавить в избранное")}
@@ -150,22 +174,47 @@
     </div>
     {@render content()}
   </div>
+{/snippet}
+
+{#snippet favoriteList()}
+  <FavoritesView onback={layout.narrow ? closeFavorites : undefined} onopen={openFavorite} />
+{/snippet}
+
+{#if !layout.narrow}
+  <AppShell {status}>
+    <Sidebar {visible} bind:query bind:tag ondelete={requestDelete} />
+    {#if layout.favorites === "list"}
+      {@render favoriteList()}
+    {:else if layout.favorites === "entry"}
+      {@render detail()}
+    {:else}
+      {@render content()}
+    {/if}
+  </AppShell>
+{:else if layout.favorites === "list"}
+  {@render favoriteList()}
+{:else if vault.entries.length === 0 || error !== null}
+  <AppShell {status}>
+    {@render content()}
+  </AppShell>
+{:else if layout.detail || layout.favorites === "entry"}
+  {@render detail()}
 {:else}
-  <MobileList {visible} bind:query bind:tag />
+  <MobileList {visible} bind:query bind:tag ondelete={requestDelete} />
 {/if}
 
-{#if selected}
+{#if deleteTarget}
   <ConfirmDialog
-    open={askDelete}
-    title={language.current === "en" ? `${t("Удалить запись?")} ${selected.title}` : `Удалить «${selected.title}»?`}
+    open
+    title={language.current === "en" ? `${t("Удалить запись?")} ${deleteTarget.title}` : `Удалить «${deleteTarget.title}»?`}
     icon="trash"
     tone="danger"
-    oncancel={() => (askDelete = false)}
+    oncancel={() => (deleteTarget = null)}
   >
     {t("Запись исчезнет из")} {app.vault?.name.replace(/\.age$/, "")}.
     {#if app.settings.backupsEnabled}{t("Перед удалением создаётся резервная копия, из неё запись можно вернуть.")}{/if}
     {#snippet actions()}
-      <Button autofocus onclick={() => (askDelete = false)}>{t("Отмена")}</Button>
+      <Button autofocus onclick={() => (deleteTarget = null)}>{t("Отмена")}</Button>
       <Button variant="danger" icon="trash" onclick={confirmDelete}>{t("Удалить")}</Button>
     {/snippet}
   </ConfirmDialog>

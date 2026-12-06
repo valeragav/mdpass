@@ -25,6 +25,7 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
 /// Версия формата, которую пишет и понимает эта версия приложения.
@@ -124,6 +125,40 @@ pub struct Entry {
     pub favorite: Favorite,
     /// Строки записи, которые не похожи на поле «ключ: значение».
     pub extra: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EntryTemplate {
+    Empty,
+    Server,
+    Db,
+    Site,
+    Token,
+    Email,
+}
+
+impl EntryTemplate {
+    fn comment(self) -> Option<&'static str> {
+        match self {
+            Self::Empty => None,
+            Self::Server => Some("<!-- mdpass-template=server -->"),
+            Self::Db => Some("<!-- mdpass-template=db -->"),
+            Self::Site => Some("<!-- mdpass-template=site -->"),
+            Self::Token => Some("<!-- mdpass-template=token -->"),
+            Self::Email => Some("<!-- mdpass-template=email -->"),
+        }
+    }
+
+    pub(crate) fn from_comment(line: &str) -> Option<Self> {
+        [Self::Server, Self::Db, Self::Site, Self::Token, Self::Email].into_iter().find(|t| t.comment() == Some(line))
+    }
+}
+
+impl Entry {
+    pub fn template(&self) -> EntryTemplate {
+        self.extra.iter().find_map(|line| EntryTemplate::from_comment(line)).unwrap_or(EntryTemplate::Empty)
+    }
 }
 
 /// Свободные строки записи бывают секретами, поэтому в отладочный вывод попадает
@@ -547,6 +582,25 @@ impl Document {
         if let Node::Entry(entry) = &mut self.nodes[index]
             && entry.extra != extra
         {
+            entry.extra = extra;
+            entry.raw = None;
+        }
+        Ok(())
+    }
+
+    /// Шаблон хранится отдельно от полей записи в комментарии Markdown.
+    pub fn set_template(&mut self, id: EntryId, template: EntryTemplate) -> Result<(), FormatError> {
+        let index = self.entry_index(id).ok_or(FormatError::NotFound)?;
+        let Node::Entry(entry) = &mut self.nodes[index] else { unreachable!() };
+        if entry.extra.iter().find_map(|line| EntryTemplate::from_comment(line)).unwrap_or(EntryTemplate::Empty)
+            == template
+        {
+            return Ok(());
+        }
+        let mut extra = entry.extra.clone();
+        extra.retain(|line| EntryTemplate::from_comment(line).is_none());
+        extra.extend(template.comment().map(str::to_string));
+        if entry.extra != extra {
             entry.extra = extra;
             entry.raw = None;
         }

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // В заглушке верный пароль — «password1», в хранилище пять выдуманных записей.
 
@@ -10,27 +11,69 @@ async function unlock(page: Page) {
 }
 
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Записи" });
-const entryActions = (page: Page) => page.getByRole("button", { name: "Меню записей" });
+const mobileNewEntry = (page: Page) => page.locator(".mobile-new-entry");
 
-async function openEntryActions(page: Page) {
-  if (await entryActions(page).isVisible()) await entryActions(page).click();
-  else await sidebar(page).click({ button: "right", position: { x: 1, y: 1 } });
-}
-
-async function openNewEntry(page: Page) {
-  await openEntryActions(page);
+async function openNewEntry(page: Page, template?: "Сервер") {
+  if (!(await mobileNewEntry(page).isVisible())) {
+    await sidebar(page).click({ button: "right", position: { x: 1, y: 1 } });
+  }
   await page.getByRole("button", { name: "Новая запись", exact: true }).click();
+  if (template) await page.getByRole("button", { name: template, exact: true }).click();
 }
+
+test.describe("большое демонстрационное хранилище по умолчанию", () => {
+  test.use({ smallVault: false });
+
+  test("в vault.md.age есть архив, все иконки и длинный список избранного", async ({ page }) => {
+    await page.goto("/");
+    await page.getByLabel("Мастер-пароль").fill("password1");
+    await page.getByRole("button", { name: "Разблокировать" }).click();
+    await expect(page.getByRole("contentinfo")).toContainText("192 записи");
+    const tree = sidebar(page);
+    await expect(tree.getByRole("button", { name: "Стенд 8.3.6", exact: false })).toHaveCount(1);
+    for (const [title, icon] of [
+      [/Wi-Fi дома/, "key-round"],
+      [/web-01 \(прод\)/, "server"],
+      [/PostgreSQL каталог/, "database"],
+      [/админка/, "globe"],
+      [/SonarQube/, "shield-keyhole"],
+      [/GitHub Actions/, "github"],
+      [/GitLab — сборки/, "gitlab"],
+      [/Docker registry/, "container"],
+      [/Acme — Jira/, "list-checks"],
+      [/Steam/, "gamepad-2"],
+    ] as const) {
+      await expect(tree.getByRole("button", { name: title }).locator("svg")).toHaveAttribute("data-icon", `lucide-${icon}`);
+    }
+    await page.getByRole("button", { name: "Избранное", exact: true }).click();
+    const favorites = page.getByRole("main").getByRole("list").getByRole("button");
+    expect(await favorites.count()).toBeGreaterThan(10);
+  });
+});
 
 test("редактор предупреждает при смене шаблона и закрытии вкладки", async ({ page }) => {
   await unlock(page);
-  await openNewEntry(page);
+  await openNewEntry(page, "Сервер");
   await page.getByLabel("Значение поля ssh").fill("typed");
   await page.getByRole("button", { name: "Сайт", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Сменить шаблон?" })).toBeVisible();
   await page.getByRole("dialog", { name: "Сменить шаблон?" }).getByRole("button", { name: "Отмена" }).click();
   await expect(page.getByLabel("Значение поля ssh")).toHaveValue("typed");
   expect(await page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })).toBe(true);
+});
+
+test("шаблон почты сохраняет логин и скрытый пароль", async ({ page }) => {
+  await unlock(page);
+  await openNewEntry(page);
+  await page.getByRole("button", { name: "Почта", exact: true }).click();
+  await page.getByLabel("Название").fill("Резервный ящик");
+  await page.getByLabel("Значение поля login").fill("backup@example.test");
+  const password = page.getByLabel("Значение поля password");
+  await expect(password).toHaveAttribute("type", "password");
+  await password.fill("test-password");
+  await page.getByRole("button", { name: "Сохранить запись" }).click();
+  const saved = sidebar(page).getByRole("button", { name: "Резервный ящик" });
+  await expect(saved.locator("svg")).toHaveAttribute("data-icon", "lucide-mail");
 });
 
 test("выход с правками позволяет остаться или отказаться от них", async ({ page }) => {
@@ -48,7 +91,7 @@ test("выход с правками позволяет остаться или 
 
 test("в генераторе можно посмотреть пароль перед применением", async ({ page }) => {
   await unlock(page);
-  await openNewEntry(page);
+  await openNewEntry(page, "Сервер");
   const field = page.getByLabel("Значение поля password");
   await field.fill("draft");
   await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
@@ -70,7 +113,7 @@ for (const width of [1280, 390]) {
     await page.goto("/");
     await page.getByLabel("Мастер-пароль").fill("password1");
     await page.getByRole("button", { name: "Разблокировать" }).click();
-    await openNewEntry(page);
+    await openNewEntry(page, "Сервер");
     await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
     const dialog = page.getByRole("dialog", { name: "Генератор пароля" });
     await dialog.getByLabel("Длина").fill("128");
@@ -91,7 +134,7 @@ for (const width of [1280, 390]) {
 
 test("генератор применяет выбранные наборы только по кнопке Использовать", async ({ page }) => {
   await unlock(page);
-  await openNewEntry(page);
+  await openNewEntry(page, "Сервер");
   const field = page.getByLabel("Значение поля password");
   await field.fill("draft");
   await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
@@ -199,7 +242,7 @@ test("поле мастер-пароля снова маскируется по 
 
 test("ошибка сохранения оставляет черновик в редакторе", async ({ page }) => {
   await unlock(page);
-  await openNewEntry(page);
+  await openNewEntry(page, "Сервер");
   await page.getByLabel("Название").fill("ошибка записи");
   await page.getByLabel("Значение поля password").fill("draft-secret");
   await page.getByRole("button", { name: "Сохранить запись" }).click();
@@ -210,7 +253,7 @@ test("ошибка сохранения оставляет черновик в �
 
 test("генератор показывает ошибку без выбранных наборов", async ({ page }) => {
   await unlock(page);
-  await openNewEntry(page);
+  await openNewEntry(page, "Сервер");
   await page.getByRole("button", { name: "Сгенерировать пароль" }).click();
   const dialog = page.getByRole("dialog", { name: "Генератор пароля" });
   for (const name of ["Строчные", "Прописные", "Цифры", "Символы"]) await dialog.getByLabel(name).uncheck();
@@ -397,7 +440,7 @@ test("стрелки ходят по списку и полям, Ctrl+C копи
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("searchbox", { name: "Поиск" })).not.toBeFocused();
   const favorites = page.getByRole("navigation", { name: "Избранное" });
-  await expect(favorites.getByRole("button", { name: /web-01/ })).toContainClass("on");
+  await expect(favorites.getByRole("button", { name: "Избранное", exact: true })).toContainClass("on");
 });
 
 test("ширина списка слева меняется и запоминается", async ({ page }) => {
@@ -437,8 +480,9 @@ test("стрелки доходят до «Все записи» между из
   const work = sidebar(page).getByRole("button", { name: "work", exact: true });
   const folders = sidebar(page).getByRole("button", { name: "Все записи", exact: true });
 
-  // Home — первая избранная запись, через две строки — кнопка.
+  // Home — заголовок избранного, через три строки — «Все записи».
   await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(folders).toContainClass("on");
@@ -480,16 +524,21 @@ test("стрелки ходят по избранному и раскрываю�
   await page.getByRole("button", { name: "Сохранить запись" }).click();
   await expect(page.getByRole("status")).toContainText("Запись добавлена");
 
-  // Home — на заголовок избранного, → раскрывает список, ← сворачивает.
+  // Home — на заголовок избранного, → открывает панель справа и раскрывает список слева.
   await page.keyboard.press("Home");
-  const head = favorites.getByRole("button", { name: /Избранное/ });
+  const head = favorites.getByRole("button", { name: "Избранное", exact: true });
   await expect(head).toContainClass("on");
   await page.keyboard.press("ArrowRight");
   await expect(head).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
   await expect(head).toHaveAttribute("aria-expanded", "false");
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Избранное" })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
   await expect(head).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowLeft");
 
   // ↓ идёт по избранному, курсор подсвечен только там, а не в разделе.
   await page.keyboard.press("ArrowDown");
@@ -556,19 +605,18 @@ test("«Все записи» занимает строку над раздел�
   await expect(folders).toHaveAttribute("aria-expanded", "false");
 });
 
-test("правые края избранного и «Все записи» на одной линии", async ({ page }) => {
+test("у подписи избранной записи есть отступ от правого края", async ({ page }) => {
   await unlock(page);
-  const hint = (await page.locator(".favorites .hint").first().boundingBox())!;
-  const folders = page.locator(".folders");
-  const box = (await folders.boundingBox())!;
-  const padding = await folders.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight));
-  expect(Math.abs(hint.x + hint.width - (box.x + box.width - padding))).toBeLessThan(1);
+  const entry = page.locator(".favorites .entry").first();
+  const hint = (await entry.locator(".hint").boundingBox())!;
+  const box = (await entry.boundingBox())!;
+  expect(box.x + box.width - hint.x - hint.width).toBeCloseTo(16, 0);
 });
 
 test("новая запись подставляет выбранный раздел и сохраняется", async ({ page }) => {
   await unlock(page);
   await sidebar(page).getByRole("button", { name: "site", exact: true }).click();
-  await openNewEntry(page);
+  await openNewEntry(page, "Сервер");
   await expect(page.getByLabel("Раздел")).toHaveValue("work / site");
 
   await page.getByLabel("Название").fill("gamma");
@@ -587,6 +635,29 @@ test("новая запись подставляет выбранный разд
   // Щелчок по части пути открывает этот раздел.
   await crumb.getByRole("button", { name: "work" }).click();
   await expect(page.getByRole("heading", { name: "work" })).toBeVisible();
+});
+
+test("иконка берётся из названия или сохранённого шаблона, смена шаблона сохраняет поля", async ({ page }) => {
+  await unlock(page);
+  await expect(sidebar(page).getByRole("button", { name: /web-02/ }).locator("svg")).toHaveAttribute("data-icon", "lucide-key-round");
+  await openNewEntry(page);
+  await expect(page.locator('label[for="title"] svg')).toHaveCount(0);
+  await page.getByRole("button", { name: "Сайт", exact: true }).click();
+  await page.getByLabel("Название").fill("GitHub Actions");
+  await page.getByLabel("Значение поля url").fill("https://example.test");
+  await page.getByRole("button", { name: "В избранном", exact: true }).click();
+  await page.getByRole("button", { name: "Сохранить запись" }).click();
+  const favorite = page.getByRole("navigation", { name: "Избранное" });
+  for (const list of [sidebar(page), favorite]) {
+    await expect(list.getByRole("button", { name: /GitHub Actions/ }).locator("svg")).toHaveAttribute("data-icon", "lucide-github");
+  }
+  await page.getByRole("button", { name: "Редактировать", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Сайт", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Токен", exact: true }).click();
+  await expect(page.getByLabel("Значение поля url")).toHaveValue("https://example.test");
+  await page.getByLabel("Название").fill("Токен сборки");
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect(sidebar(page).getByRole("button", { name: /Токен сборки/ }).locator("svg")).toHaveAttribute("data-icon", "lucide-shield-keyhole");
 });
 
 test("контекстное создание ставит запись после нажатой строки или первой в папке", async ({ page }) => {
@@ -649,19 +720,66 @@ test("в редакторе под тегами подсказываются с�
   await expect(hints).toHaveText(["dev"]);
 });
 
+test("клавиатура открывает короткую папку избранного и выбирает запись в списке", async ({ page }) => {
+  await unlock(page);
+  const head = page.getByRole("button", { name: "Избранное", exact: true });
+  await page.keyboard.press("Home");
+  await expect(head).toContainClass("on");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { name: "Избранное" })).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "почта", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Избранное" })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("heading", { name: "web-01 (прод)" })).toBeVisible();
+});
+
+test("избранное открывается справа как папка и возвращает к списку после записи", async ({ page }) => {
+  await unlock(page);
+  await page.getByRole("button", { name: "Избранное", exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Избранное" })).toBeVisible();
+  await expect(sidebar(page)).toBeVisible();
+  const favorites = page.getByRole("main").getByRole("list");
+  await expect(favorites.getByRole("button")).toHaveText([/web-01 .*work \/ server/, /почта.*my/]);
+  await favorites.getByRole("button", { name: /почта/ }).click();
+  await expect(page.getByRole("heading", { name: "почта" })).toBeVisible();
+  await page.getByRole("button", { name: "Назад к избранному" }).click();
+  await expect(favorites.getByRole("button")).toHaveCount(2);
+  await sidebar(page).getByRole("button", { name: "work", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "work", exact: true })).toBeVisible();
+});
+
+test("на телефоне кнопка «Назад» возвращает из записи к избранному, затем к дереву", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByLabel("Мастер-пароль").fill("password1");
+  await page.getByRole("button", { name: "Разблокировать" }).click();
+  await page.getByRole("button", { name: "Избранное", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: /почта/ }).click();
+  await expect(page.getByRole("heading", { name: "почта" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Избранное" })).toBeVisible();
+  await page.goBack();
+  await expect(sidebar(page)).toBeVisible();
+});
+
 test("избранные записи показываются над разделами", async ({ page }) => {
   await unlock(page);
   const favorites = page.getByRole("navigation", { name: "Избранное" });
-  await expect(favorites.getByRole("button")).toHaveText([/web-01/, /почта/]);
+  const buttons = favorites.locator(".fav-scroll").getByRole("button");
+  await expect(buttons).toHaveText([/web-01/, /почта/]);
 
   await favorites.getByRole("button", { name: /почта/ }).click();
   await expect(page.getByRole("heading", { name: "почта" })).toBeVisible();
 
   // Звёздочка в карточке убирает запись из избранного и добавляет обратно.
   await page.getByRole("button", { name: "Убрать из избранного" }).click();
-  await expect(favorites.getByRole("button")).toHaveText([/web-01/]);
+  await expect(buttons).toHaveText([/web-01/]);
   await page.getByRole("button", { name: "Добавить в избранное" }).click();
-  await expect(favorites.getByRole("button")).toHaveText([/web-01/, /почта/]);
+  await expect(buttons).toHaveText([/web-01/, /почта/]);
 
   // В виде Markdown видна строка признака.
   await page.getByRole("tab", { name: "Markdown" }).click();
@@ -680,7 +798,7 @@ test("длинное избранное прокручивается: видно
     await page.getByRole("button", { name: "Добавить в избранное" }).click();
   }
   // Пять избранных: стрелки у заголовка нет.
-  await expect(favorites.getByRole("button", { name: /Избранное/ })).toHaveCount(0);
+  await expect(favorites.locator(".favorite-toggle")).toHaveCount(0);
 
   for (let i = 1; i <= 7; i++) {
     await openNewEntry(page);
@@ -691,8 +809,7 @@ test("длинное избранное прокручивается: видно
   }
 
   // Двенадцать избранных, все в списке; в заголовке нет счётчика.
-  const head = favorites.getByRole("button", { name: /Избранное/ });
-  await expect(head).toHaveText("Избранное");
+  const head = favorites.getByRole("button", { name: "Избранное", exact: true });
   await expect(head).toHaveAttribute("aria-expanded", "false");
   const box = favorites.locator(".fav-scroll");
   await expect(box.getByRole("button")).toHaveCount(12);
@@ -705,17 +822,17 @@ test("длинное избранное прокручивается: видно
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
 
-  await head.click();
+  await head.locator(".favorite-toggle").click();
   await expect(head).toHaveAttribute("aria-expanded", "true");
   expect((await box.boundingBox())!.height).toBe(rowHeight * 10);
-  await head.click();
+  await head.locator(".favorite-toggle").click();
   expect((await box.boundingBox())!.height).toBe(rowHeight * 5);
 });
 
 test("избранное переставляется перетаскиванием и Alt+стрелками", async ({ page }) => {
   await unlock(page);
   const favorites = page.getByRole("navigation", { name: "Избранное" });
-  const rows = favorites.getByRole("button");
+  const rows = favorites.locator(".fav-scroll").getByRole("button");
   await expect(rows).toHaveText([/web-01/, /почта/]);
 
   // «почта» — на верхнюю половину «web-01».
@@ -750,7 +867,7 @@ test("в редакторе запись добавляется в избран�
   await star.click();
   await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Изменения сохранены");
-  await expect(page.getByRole("navigation", { name: "Избранное" }).getByRole("button")).toHaveText([
+  await expect(page.getByRole("navigation", { name: "Избранное" }).locator(".fav-scroll").getByRole("button")).toHaveText([
     /web-01/,
     /БД каталога/,
     /почта/,
@@ -828,6 +945,37 @@ test("удаление записи спрашивает подтвержден�
   await dialog.getByRole("button", { name: "Удалить" }).click();
   await expect(page.getByRole("status")).toContainText("удалена");
   await expect(sidebar(page).getByRole("button", { name: /web-01/ })).toHaveCount(0);
+});
+
+test("контекстное меню удаляет нажатую запись только после подтверждения", async ({ page }) => {
+  await unlock(page);
+  const tree = sidebar(page);
+  const entry = tree.getByRole("button", { name: /web-02/ });
+  const menu = page.getByRole("group", { name: "Меню записей" });
+  const remove = menu.getByRole("button", { name: "Удалить", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Удалить «web-02 (тест)»?" });
+  await entry.click({ button: "right" });
+  await expect(menu.getByRole("button").last()).toHaveText("Удалить");
+  await remove.click();
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await expect(entry).toBeVisible();
+  await entry.click({ button: "right" });
+  await remove.click();
+  await dialog.getByRole("button", { name: "Удалить", exact: true }).click();
+  await expect(entry).toHaveCount(0);
+  await expect(tree.getByRole("button", { name: /web-01/ })).toBeVisible();
+});
+
+test("подсказка показывает полные названия папки и записи при наведении", async ({ page }) => {
+  await unlock(page);
+  const tree = sidebar(page);
+  const tooltip = page.getByRole("tooltip");
+  await tree.getByRole("button", { name: "server", exact: true }).hover();
+  await expect(tooltip).toHaveText("server");
+  await tree.getByRole("button", { name: /web-01/ }).hover();
+  await expect(tooltip).toHaveText("web-01 (прод)");
+  await page.getByRole("searchbox", { name: "Поиск" }).hover();
+  await expect(tooltip).toHaveCount(0);
 });
 
 test("запись перетаскивается в другой раздел", async ({ page }) => {
@@ -978,7 +1126,7 @@ test("в настройках есть все горячие клавиши", as
   const copy = page.getByRole("region", { name: "Запись и список раздела справа" }).locator(".key-row", { hasText: "Скопировать поле" });
   await expect(copy.locator("kbd")).toHaveText(["Ctrl", "C", "Enter"]);
   const favorites = page.getByRole("region", { name: "Список записей слева" }).locator(".key-row", { hasText: "На заголовке «Избранное»" });
-  await expect(favorites.locator("kbd")).toHaveText(["→", "←", "Enter"]);
+  await expect(favorites.locator("kbd")).toHaveText(["→", "Enter", "←"]);
 });
 
 test("настройки: защита файла и резервные копии", async ({ page }) => {
@@ -1245,7 +1393,7 @@ test("на узком экране запись открывается отде�
   await page.goto("/");
   await page.getByLabel("Мастер-пароль").fill("password1");
   await page.getByRole("button", { name: "Разблокировать" }).click();
-  await expect(entryActions(page)).toBeVisible();
+  await expect(mobileNewEntry(page)).toBeVisible();
   // Шапка списка: логотип, замок и шестерёнка; счётчика записей и нижней строки нет.
   await expect(page.getByText("mdpass", { exact: true })).toBeVisible();
   await expect(page.getByText(/\d+ запис/)).toHaveCount(0);
@@ -1272,7 +1420,7 @@ test("на узком экране запись открывается отде�
   await expect(page.getByRole("heading", { name: "почта" })).toBeVisible();
 
   await page.getByRole("button", { name: "Назад к записям" }).click();
-  await expect(entryActions(page)).toBeVisible();
+  await expect(mobileNewEntry(page)).toBeVisible();
   await expect(page.getByRole("heading", { name: "почта" })).toHaveCount(0);
 
   // Настройки на телефоне — списком разделов, «Назад» из раздела ведёт к списку.
@@ -1293,7 +1441,7 @@ test("на узком экране системная кнопка «Назад�
   await page.goto("/");
   await page.getByLabel("Мастер-пароль").fill("password1");
   await page.getByRole("button", { name: "Разблокировать" }).click();
-  await expect(entryActions(page)).toBeVisible();
+  await expect(mobileNewEntry(page)).toBeVisible();
   // На списке возвращаться некуда: лишней записи в истории нет, «Назад» закроет приложение.
   await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
 
@@ -1301,7 +1449,7 @@ test("на узком экране системная кнопка «Назад�
   await sidebar(page).getByRole("button", { name: /почта/ }).click();
   await expect(page.getByRole("heading", { name: "почта" })).toBeVisible();
   await page.goBack();
-  await expect(entryActions(page)).toBeVisible();
+  await expect(mobileNewEntry(page)).toBeVisible();
   await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
 
   // Настройки: из раздела к списку разделов, потом к записям.
@@ -1311,7 +1459,7 @@ test("на узком экране системная кнопка «Назад�
   await page.goBack();
   await expect(page.getByRole("button", { name: "Облако" })).toBeVisible();
   await page.goBack();
-  await expect(entryActions(page)).toBeVisible();
+  await expect(mobileNewEntry(page)).toBeVisible();
 
   // В редакторе с правками «Назад» спрашивает, а второй «Назад» закрывает вопрос.
   await openNewEntry(page);
@@ -1330,17 +1478,17 @@ test("на узком экране избранное сворачивается
   await page.getByLabel("Мастер-пароль").fill("password1");
   await page.getByRole("button", { name: "Разблокировать" }).click();
   const favorites = page.getByRole("navigation", { name: "Избранное" });
-  const head = favorites.getByRole("button", { name: "Избранное" });
+  const head = favorites.getByRole("button", { name: "Избранное", exact: true });
   await expect(head).toHaveAttribute("aria-expanded", "true");
   await expect(favorites.getByRole("button", { name: /почта/ })).toBeVisible();
 
-  await head.click();
+  await head.locator(".favorite-toggle").click();
   await expect(head).toHaveAttribute("aria-expanded", "false");
   await expect(favorites.getByRole("button", { name: /почта/ })).toHaveCount(0);
   // Сами записи остаются в разделах.
   await expect(sidebar(page).getByRole("button", { name: /почта/ })).toBeVisible();
 
-  await head.click();
+  await head.locator(".favorite-toggle").click();
   await expect(favorites.getByRole("button", { name: /почта/ })).toBeVisible();
 });
 
@@ -1454,29 +1602,31 @@ test("на узком экране скрытое избранное остаё�
     await page.getByRole("button", { name: "Разблокировать" }).click();
   };
   await open();
-  const head = page.getByRole("navigation", { name: "Избранное" }).getByRole("button", { name: "Избранное" });
-  await head.click();
+  const head = page.getByRole("navigation", { name: "Избранное" }).getByRole("button", { name: "Избранное", exact: true });
+  await head.locator(".favorite-toggle").click();
   await expect(head).toHaveAttribute("aria-expanded", "false");
   await open();
   await expect(head).toHaveAttribute("aria-expanded", "false");
-  await head.click();
+  await head.locator(".favorite-toggle").click();
   await open();
   await expect(head).toHaveAttribute("aria-expanded", "true");
 });
 
-test("на узком экране круглое меню остаётся в правом нижнем углу длинного списка", async ({ page }) => {
+test("на узком экране круглая кнопка сразу открывает новую запись из компактного списка", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 480 });
   await page.goto("/");
   await page.getByLabel("Мастер-пароль").fill("password1");
   await page.getByRole("button", { name: "Разблокировать" }).click();
   await expect(page.getByText("mdpass", { exact: true })).toBeVisible();
-  const menu = entryActions(page);
-  await expect(menu).toBeInViewport();
-  await expect(menu).toHaveCSS("border-radius", "50%");
-  const box = (await menu.boundingBox())!;
+  const button = mobileNewEntry(page);
+  await expect(button).toBeInViewport();
+  await expect(button).toHaveCSS("border-radius", "50%");
+  await expect(sidebar(page).getByRole("button", { name: "work", exact: true })).toHaveCSS("height", "24px");
+  await expect(sidebar(page).getByRole("button", { name: /web-01/ })).toHaveCSS("height", "25px");
+  const box = (await button.boundingBox())!;
   expect(box.x + box.width).toBeGreaterThan(360);
   expect(box.y + box.height).toBeGreaterThan(450);
-  await menu.click();
-  await expect(page.getByRole("button", { name: "Новая запись", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(480);
+  await button.click();
+  await expect(page.getByRole("heading", { name: "Новая запись", exact: true })).toBeVisible();
 });

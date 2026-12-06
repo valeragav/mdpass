@@ -4,7 +4,9 @@
 //! только по явному действию: «показать» или «скопировать».
 
 use mdpass_core::backup::BackupKind;
-use mdpass_core::format::{Document, Entry, EntryDraft, EntryId, EntryPlacement, Favorite, Field, FormatError};
+use mdpass_core::format::{
+    Document, Entry, EntryDraft, EntryId, EntryPlacement, EntryTemplate, Favorite, Field, FormatError,
+};
 use mdpass_core::password;
 use mdpass_core::vault::Merged;
 use serde::{Deserialize, Serialize};
@@ -22,6 +24,7 @@ pub struct EntryView {
     path: Vec<String>,
     title: String,
     tags: Vec<String>,
+    template: EntryTemplate,
     favorite: bool,
     /// Номер в избранном из строки `favorite: 2`. `None` — без номера или не в избранном.
     favorite_order: Option<u32>,
@@ -44,6 +47,7 @@ impl From<&Entry> for EntryView {
             path: entry.path.clone(),
             title: entry.title.clone(),
             tags: entry.tags.clone(),
+            template: entry.template(),
             favorite: entry.favorite.is_on(),
             favorite_order: match entry.favorite {
                 Favorite::At(n) => Some(n),
@@ -124,6 +128,7 @@ pub struct DraftInput {
     path: Vec<String>,
     title: String,
     tags: Vec<String>,
+    template: Option<EntryTemplate>,
     favorite: bool,
     fields: Vec<FieldInput>,
 }
@@ -257,7 +262,15 @@ pub async fn add_entry(
             AddPlacement::First => EntryPlacement::First,
             AddPlacement::After(id) => EntryPlacement::After(EntryId::from_raw(id)),
         });
-        edit(&mut session, BackupKind::Add, |doc| doc.add_at(draft.into_draft(None), placement)).map(EntryId::get)
+        edit(&mut session, BackupKind::Add, |doc| {
+            let template = draft.template;
+            let id = doc.add_at(draft.into_draft(None), placement)?;
+            if let Some(template) = template {
+                doc.set_template(id, template)?;
+            }
+            Ok(id)
+        })
+        .map(EntryId::get)
     })
     .await
 }
@@ -270,7 +283,12 @@ pub async fn update_entry(state: State<'_, AppState>, entry_id: u64, draft: Draf
         let id = EntryId::from_raw(entry_id);
         edit(&mut session, BackupKind::Update, |doc| {
             let current = doc.entry(id).ok_or(FormatError::NotFound)?;
-            doc.update(id, draft.into_draft(Some(&current)))
+            let template = draft.template;
+            doc.update(id, draft.into_draft(Some(&current)))?;
+            if let Some(template) = template {
+                doc.set_template(id, template)?;
+            }
+            Ok(())
         })
     })
     .await
