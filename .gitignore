@@ -35,3 +35,4 @@ dist-ssr
 *.md.age
 *.damaged-*
 .mdpass-*.tmp
+.mdpass-*.lock

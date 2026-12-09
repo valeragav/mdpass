@@ -6,6 +6,8 @@ members = ["src-tauri", "crates/mdpass-core", "crates/mdpass-cloud"]
 version = "0.6.1"
 edition = "2024"
 license = "MIT"
+# Замок файла в ядре использует File::try_lock из 1.89.
+rust-version = "1.89"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 # Шифрование с надёжной защитой (scrypt) без оптимизаций идёт в десятки раз

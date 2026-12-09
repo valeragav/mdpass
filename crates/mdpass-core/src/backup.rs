@@ -16,7 +16,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
-use crate::fs_atomic::{write_atomic, write_new};
+use crate::fs_atomic::write_new;
+use crate::lock::{self, FileLock};
 use crate::vault::{Passphrase, Vault, VaultError, VaultOptions, decrypt_file, encrypt, is_encrypted, plain_text};
 
 const EXTENSION: &str = ".age";
@@ -197,6 +198,9 @@ pub fn restore_damaged(
     options: VaultOptions,
     now: SystemTime,
 ) -> Result<Vault, VaultError> {
+    // Замок до проверки: пока мы читаем копию и решаем, что делать с текущим файлом,
+    // его никто не должен успеть записать.
+    let _lock = FileLock::acquire(vault_path, lock::WAIT)?;
     let mut bytes = store.read(id)?;
     decrypt_file(&bytes, passphrase.as_ref())?;
     // Исправный файл: зашифрован, если есть пароль, и открывается им.
@@ -212,11 +216,20 @@ pub fn restore_damaged(
         bytes = encrypt(&plain_text(&bytes)?, passphrase, options)?;
     }
     if vault_path.exists() {
+        // Повреждённый файл остаётся рядом. Имя с долями секунды, но два восстановления
+        // подряд могут совпасть: тогда берём следующее свободное, а не затираем прежнее.
         let name = vault_path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let aside = vault_path.with_file_name(format!("{name}.damaged-{}", format_stamp(now)));
+        let base = format!("{name}.damaged-{}", format_stamp(now));
+        let mut aside = vault_path.with_file_name(&base);
+        let mut number = 2;
+        while aside.exists() {
+            aside = vault_path.with_file_name(format!("{base}-{number}"));
+            number += 1;
+        }
         fs::rename(vault_path, aside)?;
     }
-    write_atomic(vault_path, &bytes)?;
+    // Новая версия не затирает файл, появившийся в освободившемся имени.
+    write_new(vault_path, &bytes)?;
     match passphrase {
         Some(passphrase) => Vault::open(vault_path, passphrase),
         None => Vault::open_plain(vault_path),

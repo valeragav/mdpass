@@ -128,7 +128,9 @@ fn save_leaves_no_temporary_files() {
         vault.document_mut().add(sample_draft()).unwrap();
         vault.save().unwrap();
     }
-    assert_eq!(files_in(&dir), ["vault.md.age"]);
+    // Временных файлов не осталось. Файл замка — не мусор: он живёт рядом с хранилищем
+    // всё время, поэтому в списке он есть.
+    assert_eq!(files_in(&dir), [".mdpass-vault.md.age.lock", "vault.md.age"]);
 }
 
 #[test]
@@ -394,4 +396,76 @@ fn reload_after_a_passphrase_change_elsewhere_reports_it() {
     let mut theirs = Vault::open(&path, pass("p")).unwrap();
     theirs.change_passphrase(pass("другой-пароль"), FAST).unwrap();
     assert!(matches!(ours.reload(), Err(VaultError::WrongPassphrase)));
+}
+
+fn titled_draft(title: &str) -> EntryDraft {
+    EntryDraft { title: title.into(), ..sample_draft() }
+}
+
+#[test]
+fn second_instance_cannot_save_while_the_first_is_writing() {
+    let dir = TempDir::new().unwrap();
+    let path = vault_path(&dir);
+    let mut first = Vault::create(&path, pass("p"), FAST).unwrap();
+    first.document_mut().add(titled_draft("alpha")).unwrap();
+    first.save().unwrap();
+
+    let mut second = Vault::open(&path, pass("p")).unwrap();
+    second.document_mut().add(titled_draft("beta")).unwrap();
+
+    // Второе окно пытается сохранить ровно тогда, когда первое пишет файл.
+    let mut while_writing = None;
+    first
+        .save_with_backup(|_| {
+            while_writing = Some(second.save().map(|_| ()));
+            Ok(())
+        })
+        .unwrap();
+    assert!(matches!(&while_writing, Some(Err(VaultError::Locked))), "второе окно записало файл");
+
+    // Когда первое окно закончило, правки второго дописываются, а не теряются.
+    second.save().unwrap();
+    let reopened = Vault::open(&path, pass("p")).unwrap();
+    let titles: Vec<_> = reopened.document().entries().iter().map(|entry| entry.title.clone()).collect();
+    assert_eq!(titles, ["alpha", "beta"]);
+}
+
+#[test]
+fn write_from_outside_the_app_inside_the_window_is_not_overwritten() {
+    let dir = TempDir::new().unwrap();
+    let path = vault_path(&dir);
+    let mut vault = Vault::create(&path, pass("p"), FAST).unwrap();
+    vault.document_mut().add(titled_draft("alpha")).unwrap();
+    vault.save().unwrap();
+
+    // Клиент облака или age в консоли замок не берут: их версия должна остаться.
+    let foreign = b"version from the cloud";
+    let err = vault
+        .save_with_backup(|_| {
+            fs::write(&path, foreign)?;
+            Ok(())
+        })
+        .unwrap_err();
+    assert!(matches!(err, VaultError::ChangedOnDisk));
+    assert_eq!(fs::read(&path).unwrap(), foreign);
+}
+
+#[test]
+fn rename_waits_until_the_file_is_free() {
+    let dir = TempDir::new().unwrap();
+    let path = vault_path(&dir);
+    let mut first = Vault::create(&path, pass("p"), FAST).unwrap();
+    let mut second = Vault::open(&path, pass("p")).unwrap();
+    let target = dir.path().join("moved.md.age");
+
+    let mut outcome = None;
+    first
+        .save_with_backup(|_| {
+            outcome = Some(second.rename_to(&target));
+            Ok(())
+        })
+        .unwrap();
+    assert!(matches!(&outcome, Some(Err(VaultError::Locked))));
+    assert!(path.exists());
+    assert!(!target.exists());
 }

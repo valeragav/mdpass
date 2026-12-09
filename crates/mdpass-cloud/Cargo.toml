@@ -3,6 +3,7 @@ name = "mdpass-cloud"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 description = "Облака для синхронизации mdpass: вход и доступ к файлу хранилища"
 
 [dependencies]

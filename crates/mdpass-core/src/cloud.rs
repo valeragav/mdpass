@@ -99,7 +99,12 @@ impl From<CloudError> for SyncError {
 
 impl From<VaultError> for SyncError {
     fn from(err: VaultError) -> Self {
-        Self::Vault(err)
+        // Файл держит второе окно mdpass — это не сбой синхронизации, а повод позже
+        // повторить: `SyncError::Locked` в интерфейсе остаётся спокойным состоянием.
+        match err {
+            VaultError::Locked => Self::Locked,
+            err => Self::Vault(err),
+        }
     }
 }
 

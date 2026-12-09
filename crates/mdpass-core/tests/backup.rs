@@ -373,3 +373,51 @@ fn repeated_copies_in_one_millisecond_sort_newest_first() {
     let ids: Vec<String> = store.list().unwrap().into_iter().map(|b| b.id).collect();
     assert_eq!(ids, [second.id, first.id]);
 }
+
+#[test]
+fn second_restore_keeps_the_earlier_damaged_copy() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("vault.md.age");
+    let store = BackupStore::for_vault(&path);
+    let mut vault = Vault::create(&path, pass("p"), FAST).unwrap();
+    vault.document_mut().add(draft("alpha", "1")).unwrap();
+    vault.save().unwrap();
+    let good = fs::read(&path).unwrap();
+    let backup = store.save(&good, BackupKind::Update, at(0)).unwrap();
+    drop(vault);
+
+    // Восстановление в одну и ту же секунду: имя `.damaged-*` совпадает.
+    for content in [b"broken".as_slice(), b"broken again".as_slice()] {
+        fs::write(&path, content).unwrap();
+        restore_damaged(&path, &store, &backup.id, Some(pass("p")), FAST, at(1)).unwrap();
+    }
+
+    let mut kept: Vec<Vec<u8>> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("vault.md.age.damaged-"))
+        .map(|name| fs::read(dir.path().join(name)).unwrap())
+        .collect();
+    kept.sort();
+    assert_eq!(kept, [b"broken".to_vec(), b"broken again".to_vec()]);
+}
+
+#[test]
+fn restoring_a_damaged_vault_waits_for_a_locked_file() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("vault.md.age");
+    let store = BackupStore::for_vault(&path);
+    let mut vault = Vault::create(&path, pass("p"), FAST).unwrap();
+    vault.document_mut().add(draft("alpha", "1")).unwrap();
+    vault.save().unwrap();
+    let backup = store.save(&fs::read(&path).unwrap(), BackupKind::Update, at(0)).unwrap();
+
+    let mut busy = None;
+    vault
+        .save_with_backup(|_| {
+            busy = Some(restore_damaged(&path, &store, &backup.id, Some(pass("p")), FAST, at(1)).map(|_| ()));
+            Ok(())
+        })
+        .unwrap();
+    assert!(matches!(&busy, Some(Err(VaultError::Locked))));
+}

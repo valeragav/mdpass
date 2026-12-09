@@ -8,6 +8,7 @@ pub mod diff;
 pub mod format;
 mod fs_atomic;
 pub mod importer;
+mod lock;
 pub mod merge;
 pub mod password;
 pub mod sync;

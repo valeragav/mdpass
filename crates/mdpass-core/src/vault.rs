@@ -19,7 +19,8 @@ use age::{DecryptError, Decryptor, Encryptor};
 use zeroize::Zeroizing;
 
 use crate::format::{Document, EntryId, FORMAT_VERSION};
-use crate::fs_atomic::{write_atomic, write_new};
+use crate::fs_atomic::{Replaced, write_atomic_if, write_new};
+use crate::lock::{self, FileLock};
 use crate::merge::{Choice, Conflict, Merge, merge};
 use crate::sync::{Stamp, device_name, restamp_as, stamp};
 
@@ -67,6 +68,8 @@ pub enum VaultError {
     Damaged(String),
     /// Файл на диске изменился с момента открытия или последней записи.
     ChangedOnDisk,
+    /// Файл хранилища держит другой экземпляр mdpass: писать сейчас нельзя.
+    Locked,
     /// Восстанавливать «повреждённый» файл не нужно: он открывается.
     NotDamaged,
     Io(io::Error),
@@ -84,6 +87,7 @@ impl fmt::Display for VaultError {
             }
             Self::Damaged(reason) => write!(f, "Файл повреждён или изменён вне приложения: {reason}"),
             Self::ChangedOnDisk => write!(f, "Файл хранилища изменён вне приложения"),
+            Self::Locked => write!(f, "Файл хранилища занят другим окном mdpass"),
             Self::NotDamaged => write!(f, "Файл открывается: восстанавливать его из копии не нужно"),
             Self::Io(err) => write!(f, "Ошибка доступа к файлу: {err}"),
         }
@@ -274,6 +278,9 @@ impl Vault {
         backup: impl FnOnce(&[u8]) -> io::Result<()>,
         decide: impl FnMut(&Conflict) -> Choice,
     ) -> Result<Saved, VaultError> {
+        // Замок на всё чтение, слияние, шифрование и запись: пока он наш, второй
+        // экземпляр mdpass не может вклиниться между сверкой файла и его заменой.
+        let lock = FileLock::acquire(&self.path, lock::WAIT)?;
         let current = self.read_current()?;
         if current == self.on_disk {
             // Новая версия ставится на копию: если запись не удалась, в истории файла
@@ -281,7 +288,7 @@ impl Vault {
             let mut next = self.document.clone();
             restamp_as(&mut next, &[], device_for(self.key.as_ref()).as_deref());
             let bytes = encode(&next, self.key.as_ref())?;
-            self.write_over(&current, bytes, backup)?;
+            self.write_over(&lock, &current, bytes, backup)?;
             self.document = next;
             return Ok(Saved::default());
         }
@@ -294,7 +301,7 @@ impl Vault {
         })?;
         let merged = self.merged_with(&base, &theirs, decide)?;
         let bytes = encode(&merged.document, self.key.as_ref())?;
-        self.write_over(&current, bytes, backup)?;
+        self.write_over(&lock, &current, bytes, backup)?;
         Ok(self.take_merge(merged, &theirs))
     }
 
@@ -424,6 +431,10 @@ impl Vault {
         if path == self.path {
             return Ok(());
         }
+        // Замки обоих путей в одном порядке: пока мы переносим, никто не должен писать
+        // ни в старое имя, ни в новое. При смене только регистра на Windows это один
+        // и тот же файл — тогда замок один.
+        let _locks = lock::acquire_both(&self.path, path)?;
         if path.exists() {
             return Err(VaultError::AlreadyExists);
         }
@@ -433,8 +444,9 @@ impl Vault {
     }
 
     fn replace_file(&mut self, bytes: Vec<u8>, backup: impl FnOnce(&[u8]) -> io::Result<()>) -> Result<(), VaultError> {
+        let lock = FileLock::acquire(&self.path, lock::WAIT)?;
         let expected = self.on_disk.clone();
-        self.write_over(&expected, bytes, backup)
+        self.write_over(&lock, &expected, bytes, backup)
     }
 
     /// Файл на диске сейчас. Удалённый файл — тоже изменение вне приложения.
@@ -447,9 +459,11 @@ impl Vault {
     }
 
     /// Заменяет файл, если на диске всё ещё `expected`. Иначе файл успели изменить
-    /// ещё раз, пока мы готовили запись.
+    /// ещё раз, пока мы готовили запись. Замок `_lock` уже взят вызывающим: повторно
+    /// его брать нельзя, два замка в одном процессе ждут друг друга.
     fn write_over(
         &mut self,
+        _lock: &FileLock,
         expected: &[u8],
         bytes: Vec<u8>,
         backup: impl FnOnce(&[u8]) -> io::Result<()>,
@@ -459,7 +473,12 @@ impl Vault {
             return Err(VaultError::ChangedOnDisk);
         }
         backup(&current)?;
-        write_atomic(&self.path, &bytes)?;
+        // Вторая сверка — внутри замены, прямо перед переименованием: писатель, который
+        // замок не берёт (клиент облака, age в консоли), мог оказаться в этом окне.
+        match write_atomic_if(&self.path, &bytes, &current)? {
+            Replaced::Done => {}
+            Replaced::Changed => return Err(VaultError::ChangedOnDisk),
+        }
         self.on_disk = bytes;
         Ok(())
     }
