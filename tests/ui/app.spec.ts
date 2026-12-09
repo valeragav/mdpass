@@ -894,6 +894,24 @@ test("много тегов не вытесняют список записей"
   await expect(more).toBeVisible();
 });
 
+test("ключ поля с пробелом сохраняется как набран и так же показывается в карточке", async ({ page }) => {
+  await unlock(page);
+  await openNewEntry(page);
+  await page.getByLabel("Название").fill("API сервис");
+  const keys = page.getByLabel("Ключ поля");
+  await keys.first().fill("API key");
+  await keys.first().blur();
+  // В поле остаётся пробел: пользователь видит то, что набрал.
+  await expect(keys.first()).toHaveValue("API key");
+  await page.getByLabel("Значение поля API key").fill("https://api.example.test");
+  await page.getByRole("button", { name: "Сохранить запись" }).click();
+  await expect(page.getByRole("heading", { name: "API сервис" })).toBeVisible();
+  // В карточке ключ тот же, что набран: пробел остался пробелом.
+  await expect(page.getByRole("button", { name: "Скопировать API key" })).toBeVisible();
+  await page.getByRole("button", { name: "Редактировать" }).click();
+  await expect(page.getByLabel("Ключ поля").first()).toHaveValue("API key");
+});
+
 test("в редакторе порядок полей меняется перетаскиванием и Alt+стрелками", async ({ page }) => {
   await unlock(page);
   await sidebar(page).getByRole("button", { name: /БД каталога/ }).click();
@@ -1327,6 +1345,16 @@ test("файл, изменённый вне приложения, предлаг
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Перечитать файл" }).click();
   await expect(page.getByRole("status")).toContainText("Файл перечитан");
+});
+
+test("занятый другим окном файл не даёт сохранить и объясняет почему", async ({ page }) => {
+  await unlock(page);
+  await openNewEntry(page);
+  await page.getByLabel("Название").fill("занято");
+  await page.getByRole("button", { name: "Сохранить запись" }).click();
+  await expect(page.getByRole("alert")).toContainText("Файл хранилища занят другим окном mdpass");
+  // Введённое остаётся в форме: пользователь повторяет, а не набирает заново.
+  await expect(page.getByLabel("Название")).toHaveValue("занято");
 });
 
 test("Яндекс Диск подключается токеном, и хранилище начинает синхронизироваться", async ({ page }) => {

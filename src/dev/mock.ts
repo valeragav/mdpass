@@ -471,6 +471,7 @@ mockIPC(
       const title = (args as { draft: Draft }).draft.title;
       if (title === "ошибка записи") throw { kind: "io", message: "Не удалось записать файл" };
       if (title === "конфликт") throw { kind: "changedOnDisk" };
+      if (title === "занято") throw { kind: "busy" };
       const id = nextId++;
       const { draft, placement } = args as { draft: Draft; placement?: EntryPlacement | null };
       if (title === "две версии") {

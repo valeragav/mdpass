@@ -84,6 +84,7 @@ export type CommandError =
   | { kind: "emptyPassphrase" }
   | { kind: "passphraseRequired" }
   | { kind: "changedOnDisk" }
+  | { kind: "busy" }
   | { kind: "locked" }
   | { kind: "entryNotFound" }
   | { kind: "clipboard"; message: string }
@@ -243,6 +244,8 @@ export function errorText(err: unknown): string {
       return t("Файл зашифрован: введите мастер-пароль");
     case "changedOnDisk":
       return t("Файл изменён вне приложения. Изменение не записано");
+    case "busy":
+      return t("Файл хранилища занят другим окном mdpass. Подождите и повторите");
     case "locked":
       return t("Хранилище заблокировано");
     case "entryNotFound":

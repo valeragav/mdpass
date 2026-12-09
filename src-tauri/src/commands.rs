@@ -32,6 +32,8 @@ pub enum CommandError {
     /// Файл зашифрован, а пароль не введён.
     PassphraseRequired,
     ChangedOnDisk,
+    /// Файл хранилища держит другое окно mdpass.
+    Busy,
     /// Хранилище заблокировано: команде нужны открытые записи.
     Locked,
     EntryNotFound,
@@ -66,6 +68,7 @@ impl From<VaultError> for CommandError {
                 Self::Damaged { detail }
             }
             VaultError::ChangedOnDisk => Self::ChangedOnDisk,
+            VaultError::Locked => Self::Busy,
             VaultError::NotDamaged => Self::Invalid { message: VaultError::NotDamaged.to_string() },
             VaultError::PassphraseRequired => Self::PassphraseRequired,
             VaultError::NewerFormat(version) => Self::Invalid {

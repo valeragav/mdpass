@@ -166,6 +166,12 @@ const english = {
   "Файл не найден": "File not found",
   "Такой файл уже есть. Выберите другое имя или откройте его": "This file already exists. Choose another name or open it",
   "Мастер-пароль не может быть пустым": "Master password cannot be empty",
+  "Удалить можно только файл, который вы только что импортировали":
+    "Only the file you have just imported can be deleted",
+  "Файл изменился после импорта: удалить его можно только вручную":
+    "The file changed after the import: delete it manually",
+  "Файл хранилища занят другим окном mdpass. Подождите и повторите":
+    "The vault file is in use by another mdpass window. Wait and try again",
   "Файл зашифрован: введите мастер-пароль": "The file is encrypted. Enter the master password",
   "Файл изменён вне приложения. Изменение не записано": "File changed outside the app. Your change was not saved",
   "Хранилище заблокировано": "Vault is locked",
