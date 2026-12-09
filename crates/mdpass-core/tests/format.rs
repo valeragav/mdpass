@@ -319,7 +319,8 @@ fn invalid_drafts_are_rejected() {
         (draft(&[], "*звезда", vec![], &[]), FormatError::InvalidTitle),
         (draft(&["", "x"], "a", vec![], &[]), FormatError::EmptySection),
         (draft(&["1", "2", "3", "4", "5", "6", "7"], "a", vec![], &[]), FormatError::TooDeep),
-        (draft(&[], "a", vec![field("два слова", "v")], &[]), FormatError::InvalidKey("два слова".into())),
+        // Пробел внутри ключа разрешён, а невидимая табуляция — нет.
+        (draft(&[], "a", vec![field("ключ\tимя", "v")], &[]), FormatError::InvalidKey("ключ\tимя".into())),
         (draft(&[], "a", vec![field("k:", "v")], &[]), FormatError::InvalidKey("k:".into())),
         (draft(&[], "a", vec![field("tags", "v")], &[]), FormatError::InvalidKey("tags".into())),
         (draft(&[], "a", vec![field("**k", "v")], &[]), FormatError::InvalidKey("**k".into())),
@@ -508,4 +509,28 @@ fn ordering_part_of_the_favorites_keeps_numbers_unique() {
 fn debug_output_hides_free_lines() {
     let doc = Document::parse("**a**\nсекретная строка без ключа\n");
     assert!(!format!("{:?}", doc.entries()[0]).contains("секретная"));
+}
+
+#[test]
+fn key_with_a_space_inside_is_written_and_read_back() {
+    let mut doc = Document::parse("");
+    doc.add(draft(&[], "a", vec![field("API key", "v")], &[])).unwrap();
+    assert_eq!(doc.to_markdown(), "**a**\nAPI key: v\n");
+    // Ключ с пробелом и ключ с подчёркиванием — разные поля.
+    let mut again = Document::parse(&doc.to_markdown());
+    again.add(draft(&[], "b", vec![field("API_key", "w")], &[])).unwrap();
+    let parsed = Document::parse(&again.to_markdown());
+    assert_ne!(parsed.entries()[0].fields[0].key, parsed.entries()[1].fields[0].key);
+    assert_eq!(parsed.to_markdown(), again.to_markdown());
+}
+
+#[test]
+fn key_with_spaces_around_is_trimmed_and_an_indented_line_stays_text() {
+    let mut doc = Document::parse("");
+    doc.add(draft(&[], "a", vec![field("  API key  ", "v")], &[])).unwrap();
+    assert_eq!(doc.to_markdown(), "**a**\nAPI key: v\n");
+    // Строка с отступом — продолжение значения, а не поле с ведущим пробелом.
+    let doc = Document::parse("**a**\nurl: x\n API key: v\n");
+    assert_eq!(doc.entries()[0].fields.len(), 1);
+    assert_eq!(doc.entries()[0].fields[0].value, "x\nAPI key: v");
 }

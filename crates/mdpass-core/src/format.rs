@@ -222,7 +222,7 @@ impl fmt::Display for FormatError {
             Self::TooDeep => write!(f, "Слишком много вложенных разделов: можно не больше {MAX_LEVEL}"),
             Self::InvalidKey(key) => write!(
                 f,
-                "Недопустимый ключ поля «{key}»: нужен непустой ключ без пробелов, «:» и «!» на конце, кроме «{TAGS_KEY}» и «{FAVORITE_KEY}»"
+                "Недопустимый ключ поля «{key}»: нужен непустой ключ без «:», «!» на конце и пробелов по краям, кроме «{TAGS_KEY}» и «{FAVORITE_KEY}»"
             ),
             Self::InvalidTag(tag) => write!(f, "Недопустимый тег «{tag}»: в теге не должно быть «,», «[» и «]»"),
             Self::NotFound => write!(f, "Запись не найдена"),
@@ -955,7 +955,7 @@ pub(crate) fn is_field_line(line: &str) -> bool {
 fn parse_field(line: &str) -> Option<FieldLine> {
     let colon = line.find(':')?;
     let key = &line[..colon];
-    if key.is_empty() || key.contains(char::is_whitespace) {
+    if !key_shape_ok(key) {
         return None;
     }
     let rest = &line[colon + 1..];
@@ -1113,10 +1113,23 @@ fn render_marks(entry: &EntryNode, eol: &str, out: &mut String) {
     out.push_str(eol);
 }
 
+/// Форма ключа, при которой строка `ключ: значение` прочитается обратно тем же полем.
+///
+/// Пробелы внутри ключа разрешены: `API key: значение` — обычное поле, и в карточке
+/// будет видно ровно то, что человек написал. Пробелы по краям — нет: строка с ведущим
+/// пробелом считается продолжением предыдущего значения, а хвостовой пробел потеряется
+/// при записи. Табуляция и другие пробельные символы тоже не годятся: их не видно в файле.
+fn key_shape_ok(key: &str) -> bool {
+    !key.is_empty()
+        && !key.starts_with(char::is_whitespace)
+        && !key.ends_with(char::is_whitespace)
+        && !key.contains(|c: char| c.is_whitespace() && c != ' ')
+}
+
 /// Можно ли записать поле с таким ключом так, чтобы оно прочиталось обратно полем.
 pub fn is_valid_key(key: &str) -> bool {
-    !key.is_empty()
-        && !key.contains(|c: char| c.is_whitespace() || c == ':')
+    key_shape_ok(key)
+        && !key.contains(':')
         && !key.ends_with(SECRET_MARKER)
         && !key.starts_with('#')
         && !key.starts_with('*')
