@@ -12,7 +12,7 @@ use zeroize::Zeroizing;
 
 use crate::commands::{CommandError, run_blocking};
 use crate::entries::edit;
-use crate::session::AppState;
+use crate::session::{AppState, ImportSource};
 
 /// Файл с паролями обычно занимает килобайты. Ограничение защищает от случайно
 /// выбранного огромного файла.
@@ -73,7 +73,13 @@ fn kind_name(kind: IssueKind) -> &'static str {
     }
 }
 
-fn read_source(path: &Path) -> Result<Zeroizing<String>, CommandError> {
+/// Прочитанный файл: текст и отпечаток ровно тех байт, что прочитали.
+struct SourceFile {
+    text: Zeroizing<String>,
+    digest: u64,
+}
+
+fn read_source(path: &Path) -> Result<SourceFile, CommandError> {
     let io = |err: std::io::Error| CommandError::Io { message: err.to_string() };
     let file = fs::File::open(path).map_err(|err| match err.kind() {
         std::io::ErrorKind::NotFound => CommandError::NotFound,
@@ -88,7 +94,7 @@ fn read_source(path: &Path) -> Result<Zeroizing<String>, CommandError> {
     }
     let text = std::str::from_utf8(&bytes)
         .map_err(|_| CommandError::Invalid { message: "Файл не в кодировке UTF-8".into() })?;
-    Ok(Zeroizing::new(text.to_owned()))
+    Ok(SourceFile { text: Zeroizing::new(text.to_owned()), digest: crate::session::digest_of(&bytes) })
 }
 
 fn preview(analysis: &Analysis) -> ImportPreview {
@@ -115,7 +121,7 @@ fn preview(analysis: &Analysis) -> ImportPreview {
 #[tauri::command(async)]
 pub fn analyze_import(path: String, fixes: FixesInput) -> Result<ImportPreview, CommandError> {
     let source = read_source(Path::new(&path))?;
-    Ok(preview(&analyze(&source, fixes.into())))
+    Ok(preview(&analyze(&source.text, fixes.into())))
 }
 
 /// Переносит записи в открытое хранилище и возвращает их число.
@@ -125,7 +131,10 @@ pub async fn run_import(state: State<'_, AppState>, path: String, fixes: FixesIn
     run_blocking(move || {
         let path = PathBuf::from(path);
         let source = read_source(&path)?;
-        let imported = analyze(&source, fixes.into()).result;
+        // Отпечаток снимается до записи в хранилище: иначе подменённый файл успел бы
+        // записаться как «импортированный».
+        let imported_source = ImportSource::of(path.clone(), source.digest);
+        let imported = analyze(&source.text, fixes.into()).result;
         let mut session = state.lock();
         let count = edit(&mut session, BackupKind::Import, |doc| merge_into(doc, &imported))?;
         // Копия файла с телефона больше не нужна: в ней пароли открытым текстом.
@@ -133,7 +142,7 @@ pub async fn run_import(state: State<'_, AppState>, path: String, fixes: FixesIn
             let _ = fs::remove_file(&path);
             session.last_import = None;
         } else {
-            session.last_import = Some(path);
+            session.last_import = Some(imported_source);
         }
         Ok(count)
     })
@@ -146,10 +155,23 @@ pub async fn run_import(state: State<'_, AppState>, path: String, fixes: FixesIn
 pub fn delete_import_source(state: State<'_, AppState>, path: String) -> Result<(), CommandError> {
     let mut session = state.lock();
     let path = PathBuf::from(path);
-    if session.last_import.as_ref() != Some(&path) {
-        return Err(CommandError::Invalid {
-            message: "Удалить можно только файл, который вы только что импортировали".into(),
-        });
+    // Без открытого хранилища удалять нечего: разрешение на импорт живёт вместе с ним.
+    if session.vault.is_none() {
+        return Err(CommandError::Locked);
+    }
+    let imported = session.last_import.as_ref().filter(|source| source.path == path);
+    match imported {
+        Some(source) if source.is_unchanged() => {}
+        Some(_) => {
+            return Err(CommandError::Invalid {
+                message: "Файл изменился после импорта: удалить его можно только вручную".into(),
+            });
+        }
+        None => {
+            return Err(CommandError::Invalid {
+                message: "Удалить можно только файл, который вы только что импортировали".into(),
+            });
+        }
     }
     fs::remove_file(&path).map_err(|err| CommandError::Io { message: err.to_string() })?;
     session.last_import = None;

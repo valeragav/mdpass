@@ -25,8 +25,9 @@ pub struct Session {
     /// настенные: монотонные часы на macOS и Linux стоят, пока компьютер спит, и
     /// хранилище, открытое перед сном, осталось бы открытым утром.
     last_activity: SystemTime,
-    /// Открытый файл, который импортировали последним: только его можно удалить.
-    pub last_import: Option<PathBuf>,
+    /// Открытый файл, который импортировали последним: только его можно удалить
+    /// и только пока он не изменился.
+    pub last_import: Option<ImportSource>,
     /// Копия, которую смотрят на экране резервных копий.
     pub open_backup: Option<OpenBackup>,
     /// Конфликты слияния, которые ждут выбора пользователя.
@@ -91,6 +92,8 @@ impl Session {
     /// если в нём наше значение.
     pub fn lock_vault(&mut self) {
         self.vault = None;
+        // Разрешение удалить исходник импорта живёт только вместе с открытым хранилищем.
+        self.last_import = None;
         self.open_backup = None;
         self.conflicts.clear();
         self.sync_state = None;
@@ -110,6 +113,37 @@ impl Session {
             log::warn!("не удалось сохранить настройки: {err}");
         }
     }
+}
+
+/// Открытый файл, из которого последним делали импорт: отпечаток прочитанного
+/// содержимого, чтобы не удалить файл, который с тех пор заменили.
+pub struct ImportSource {
+    pub path: PathBuf,
+    digest: u64,
+}
+
+impl ImportSource {
+    /// `digest` — отпечаток тех самых байт, которые прочитали и импортировали.
+    pub fn of(path: PathBuf, digest: u64) -> Self {
+        Self { path, digest }
+    }
+
+    /// Тот же файл, что импортировали: содержимое совпадает с прочитанным.
+    /// Размер и время изменения не годятся — их сохраняют и при подмене файла.
+    pub fn is_unchanged(&self) -> bool {
+        std::fs::read(&self.path).is_ok_and(|current| digest_of(&current) == self.digest)
+    }
+}
+
+/// Отпечаток содержимого для сравнения в пределах одного запуска: FNV-1a,
+/// криптостойкость здесь не нужна.
+pub fn digest_of(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
 }
 
 /// Сессия, общая для всех команд. `Arc`, чтобы долгие операции шифрования
@@ -190,7 +224,9 @@ mod tests {
     fn opening_another_vault_forgets_the_previous_one() {
         let dir = tempfile::TempDir::new().unwrap();
         let mut session = unlocked_session(&dir);
-        session.last_import = Some(dir.path().join("old.md"));
+        let path = dir.path().join("old.md");
+        std::fs::write(&path, b"k: v\n").unwrap();
+        session.last_import = Some(ImportSource::of(path, digest_of(b"k: v\n")));
         let other = Vault::create(
             &dir.path().join("other.md.age"),
             Passphrase::from("p".to_string()),
@@ -201,5 +237,31 @@ mod tests {
         assert!(session.last_import.is_none());
         assert!(session.open_backup.is_none());
         assert!(session.vault.as_ref().unwrap().path().ends_with("other.md.age"));
+    }
+
+    #[test]
+    fn locking_forgets_the_import_source() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut session = unlocked_session(&dir);
+        let path = dir.path().join("old.md");
+        std::fs::write(&path, b"k: v\n").unwrap();
+        session.last_import = Some(ImportSource::of(path, digest_of(b"k: v\n")));
+        session.lock_vault();
+        assert!(session.last_import.is_none());
+    }
+
+    #[test]
+    fn import_source_compares_content_not_size_and_time() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("old.md");
+        std::fs::write(&path, b"password: 1\n").unwrap();
+        let source = ImportSource::of(path.clone(), digest_of(b"password: 1\n"));
+        assert!(source.is_unchanged());
+        // Тот же размер, другое содержимое: файл уже не тот, что импортировали.
+        std::fs::write(&path, b"password: 2\n").unwrap();
+        assert!(!source.is_unchanged());
+        // Удалённый файл — тоже уже не тот.
+        std::fs::remove_file(&path).unwrap();
+        assert!(!source.is_unchanged());
     }
 }
