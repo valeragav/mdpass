@@ -79,7 +79,11 @@ fn resolved(path: &Path) -> PathBuf {
     match (path.parent(), path.file_name()) {
         (Some(dir), Some(name)) => match dir.canonicalize() {
             Ok(dir) => dir.join(name),
-            Err(_) => normalize(path),
+            Err(_) => {
+                // После удаления отсутствующей части sub/.. папка может оказаться ссылкой.
+                let dir = normalize(dir);
+                dir.canonicalize().unwrap_or(dir).join(name)
+            }
         },
         _ => normalize(path),
     }
@@ -167,6 +171,8 @@ mod tests {
         let link = dir.path().join("link");
         std::os::unix::fs::symlink(&real, &link).unwrap();
         assert_eq!(lock_path(&vault), lock_path(&link.join("vault.md.age")));
+        let missing = link.join("sub/../new.md.age");
+        assert_eq!(lock_path(&real.join("new.md.age")), lock_path(&missing));
     }
 
     #[test]

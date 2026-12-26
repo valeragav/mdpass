@@ -3,7 +3,7 @@ resolver = "3"
 members = ["src-tauri", "crates/mdpass-core", "crates/mdpass-cloud"]
 
 [workspace.package]
-version = "0.6.2"
+version = "0.6.3"
 edition = "2024"
 license = "MIT"
 # Замок файла в ядре использует File::try_lock из 1.89.
