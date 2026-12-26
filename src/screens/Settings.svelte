@@ -202,7 +202,7 @@
           {#if layout.narrow}<Icon name="chevron" size={18} color="var(--text-faint)" />{/if}
         </button>
       {/each}
-      <div class="version">{t("Версия")} {version ?? "…"}</div>
+      <div class="version">{t("версия")} {version ?? "…"}</div>
     </nav>
 
     <div class="content scroll">

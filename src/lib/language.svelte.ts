@@ -15,7 +15,7 @@ const english = {
   "Назад": "Back",
   "Настройки": "Settings",
   "Разделы настроек": "Settings sections",
-  "Версия": "Version",
+  "версия": "version",
   "Безопасность": "Security",
   "Файл и копии": "File and backups",
   "Скрывать секреты через": "Hide revealed secrets after",
