@@ -269,6 +269,8 @@ const vaultFilters = () => [{ name: t("Хранилище mdpass"), extensions: 
 
 export const api = {
   status: () => invoke<Status>("status"),
+  /// Версия приложения из tauri.conf.json. В браузере возвращает заглушка.
+  appVersion: () => invoke<string>("plugin:app|version"),
   describePath: (path: string) => invoke<VaultFile>("describe_path", { path }),
   /// Файл из диалога. На телефоне диалог отдаёт адрес content://, и Rust копирует файл
   /// в папку приложения: хранилище — насовсем, файл для импорта — до конца импорта.

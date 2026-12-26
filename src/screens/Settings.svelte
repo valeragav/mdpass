@@ -66,6 +66,9 @@
   let listing = $state(true);
   /// Горячие клавиши на телефоне не нужны: клавиатуры нет.
   let tabs = $derived(layout.narrow ? TABS.filter(([id]) => id !== "keys") : TABS);
+  /// Версия приложения из tauri.conf.json; в браузере — из заглушки.
+  let version = $state<string | null>(null);
+  $effect(() => { if (version === null) api.appVersion().then((v) => (version = v), () => {}); });
 
   function pickTab(id: Tab) {
     tab = id;
@@ -199,6 +202,7 @@
           {#if layout.narrow}<Icon name="chevron" size={18} color="var(--text-faint)" />{/if}
         </button>
       {/each}
+      <div class="version">{t("Версия")} {version ?? "…"}</div>
     </nav>
 
     <div class="content scroll">
@@ -499,6 +503,14 @@
   .tab.on {
     background: color-mix(in srgb, var(--accent) 12%, transparent);
     color: var(--text-strong);
+  }
+
+  .version {
+    margin-top: auto;
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-faint);
   }
 
   .content {

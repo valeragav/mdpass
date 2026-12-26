@@ -6,6 +6,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import type { EntryPlacement, EntryTemplate } from "../lib/api";
 import { isSecretName } from "../lib/entryText";
 import { minMasterLength } from "../lib/text";
+import { version as appVersion } from "../../package.json";
 
 const HOME = "/home/demo";
 const describe = (path: string) => ({
@@ -686,6 +687,8 @@ mockIPC(
     }
     case "plugin:dialog|save":
       return `${HOME}/Documents/new.md.age`;
+    case "plugin:app|version":
+      return appVersion;
     default:
       throw new Error(`нет заглушки для команды ${cmd}`);
   }
