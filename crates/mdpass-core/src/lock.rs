@@ -8,7 +8,7 @@
 //! с завершившимся процессом, поэтому это не файл с номером процесса.
 
 use std::fs::{File, OpenOptions, TryLockError};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::vault::VaultError;
@@ -79,10 +79,30 @@ fn resolved(path: &Path) -> PathBuf {
     match (path.parent(), path.file_name()) {
         (Some(dir), Some(name)) => match dir.canonicalize() {
             Ok(dir) => dir.join(name),
-            Err(_) => std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()),
+            Err(_) => normalize(path),
         },
-        _ => std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()),
+        _ => normalize(path),
     }
+}
+
+/// Убирает `.` и раскрывает `..` без обращения к файловой системе. Для пути, которого
+/// ещё нет, `canonicalize` недоступен, а без нормализации `a/../b` и `b` дали бы разные
+/// замки. На Windows `absolute` уже раскрывает `..`, но здесь поведение одинаковое везде.
+fn normalize(path: &Path) -> PathBuf {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(component.as_os_str());
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
 }
 
 /// Путь замка. Нужен тестам и документации.
